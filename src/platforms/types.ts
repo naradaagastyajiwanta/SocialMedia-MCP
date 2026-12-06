@@ -1,15 +1,18 @@
-import type { Account, Draft } from "../db.js";
+import type { Account, Draft, DraftContent, PublishResult } from "../domain/types.js";
 
-export interface PublishResult { ok: boolean; postId?: string; url?: string; error?: string }
-
-/** One adapter per platform. Every method may throw NotImplementedError until built. */
-export interface PlatformAdapter {
-  platform: string;
-  /** Rules checked at draft time so mistakes surface before publishing. */
-  validate(draft: Draft): string[];
-  publish(account: Account, draft: Draft): Promise<PublishResult>;
+export interface PublishInput {
+  account: Account;
+  draft: Draft;
+  accessToken: string;
 }
 
-export class NotImplementedError extends Error {
-  constructor(what: string) { super(`${what} is not implemented yet`); }
+/**
+ * One adapter per platform. Only `src/platforms/<name>/` may know that platform's endpoints and quirks.
+ * `publish` must never retry by itself: a repeated call could create a duplicate public post.
+ */
+export interface PlatformAdapter {
+  readonly platform: string;
+  /** Returns human-readable problems (empty = fine). Runs at draft time, before anything is public. */
+  validate(content: DraftContent): string[];
+  publish(input: PublishInput): Promise<PublishResult>;
 }

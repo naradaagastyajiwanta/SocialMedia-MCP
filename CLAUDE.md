@@ -12,4 +12,6 @@ Baca `docs/SOP.md` sebelum mengubah kode. Ringkasan aturan yang paling sering di
 - Selesai = `npm run check` lolos dan ada bukti (test atau uji nyata).
 - Push ke GitHub hanya atas permintaan pengguna.
 
-Perintah: `npm run check` (typecheck + test + build), `npm run dev`, `npm start`.
+Perintah: `npm run check` (typecheck + lint + format + test + build), `npm run format`, `npm run dev`, `npm start`.
+
+Lint menegakkan sebagian aturan ini: tanpa `any`, tanpa `console.log`, `process.env` hanya di `src/config.ts`. Jangan dimatikan dengan komentar disable tanpa alasan.
