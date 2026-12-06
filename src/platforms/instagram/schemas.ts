@@ -7,7 +7,11 @@ const one = <T extends z.ZodType>(item: T) =>
   z.union([item, z.object({ data: z.array(item).min(1) }).transform((v) => v.data[0] as z.output<T>)]);
 
 export const shortToken = one(
-  z.object({ access_token: z.string(), user_id: userId, permissions: z.string().optional() }),
+  z.object({
+    access_token: z.string(),
+    user_id: userId,
+    permissions: z.union([z.string(), z.array(z.string())]).optional(),
+  }),
 );
 export const longToken = z.object({ access_token: z.string(), expires_in: z.number() });
 
