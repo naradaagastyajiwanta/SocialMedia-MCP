@@ -5,7 +5,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, unlinkSync } from "node:
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
-const [dbPath = "social.db", dir = join(process.env.HOME ?? ".", "backups", "social-mcp"), keepArg = "14"] = process.argv.slice(2);
+const [dbPath = "social.db", dir = join(process.env.HOME ?? ".", "backups", "social-mcp"), keepArg = "14"] =
+  process.argv.slice(2);
 if (!existsSync(dbPath)) throw new Error(`Database not found: ${dbPath}`);
 
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -18,6 +19,8 @@ db.exec(`VACUUM INTO '${out.replaceAll("'", "''")}'`);
 db.close();
 chmodSync(out, 0o600);
 
-const backups = readdirSync(dir).filter((f) => /^social-\d{8}\.db$/.test(f)).sort();
+const backups = readdirSync(dir)
+  .filter((f) => /^social-\d{8}\.db$/.test(f))
+  .sort();
 for (const old of backups.slice(0, Math.max(0, backups.length - Number(keepArg)))) unlinkSync(join(dir, old));
 console.log(`backup ok: ${out} (kept ${Math.min(backups.length, Number(keepArg))})`);
