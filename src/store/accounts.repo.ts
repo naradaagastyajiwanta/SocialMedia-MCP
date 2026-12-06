@@ -34,6 +34,11 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
       return db.prepare("SELECT * FROM accounts ORDER BY platform, handle").all().map(toAccount);
     },
 
+    /** Deletes the account and its stored tokens. Returns false when it did not exist. */
+    remove(id: string): boolean {
+      return Number(db.prepare("DELETE FROM accounts WHERE id = ?").run(id).changes) === 1;
+    },
+
     get(id: string): Account | undefined {
       const r = db.prepare("SELECT * FROM accounts WHERE id = ?").get(id);
       return r ? toAccount(r) : undefined;

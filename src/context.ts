@@ -3,6 +3,7 @@ import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
 import { createMediaService } from "./services/media.service.js";
+import { createAccountService } from "./services/account.service.js";
 import { createDeleteService } from "./services/delete.service.js";
 import { createDraftService } from "./services/draft.service.js";
 import { createOAuthService } from "./services/oauth.service.js";
@@ -49,6 +50,7 @@ export function createContext(
     mediaService,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
     publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens }),
+    accountService: createAccountService({ accounts, drafts, audit }),
     deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens }),
     readService: createReadService({ accounts, adapters, tokens }),
     oauthService: createOAuthService({ accounts, states, audit, adapters, logger }),
