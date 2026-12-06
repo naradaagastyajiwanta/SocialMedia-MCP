@@ -17,4 +17,26 @@ export function registerPublishTools(server: McpServer, ctx: AppContext): void {
       ok(confirm ? await ctx.publishService.publish(draft_id) : ctx.publishService.preview(draft_id)),
     ),
   );
+
+  server.registerTool(
+    "delete_post",
+    {
+      description:
+        "Delete a post that was published through this server (LinkedIn, YouTube). This is public and CANNOT be undone. " +
+        "Call first with confirm=false to get a preview, show it to the user, and call with confirm=true only after they approve.",
+      inputSchema: z.object({
+        draft_id: z.string().describe("The draft whose published post should be deleted"),
+        account_id: z.string().optional().describe("Needed only when the draft was published to several accounts"),
+        confirm: z.boolean().default(false),
+      }),
+      annotations: { destructiveHint: true },
+    },
+    guard(ctx.logger, async ({ draft_id, account_id, confirm }) =>
+      ok(
+        confirm
+          ? await ctx.deleteService.remove(draft_id, account_id)
+          : ctx.deleteService.preview(draft_id, account_id),
+      ),
+    ),
+  );
 }

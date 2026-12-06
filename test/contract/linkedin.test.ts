@@ -243,3 +243,31 @@ describe("linkedin publish", () => {
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 });
+
+describe("linkedin remove", () => {
+  const remove = (a: ReturnType<typeof setup>["adapter"], postId = POST_URN) =>
+    a.remove!({ account, postId, accessToken: "TOKEN" });
+
+  it("sends one DELETE for the URL-encoded post URN", async () => {
+    const { f, adapter } = setup({ [`DELETE /v2/ugcPosts/${encodeURIComponent(POST_URN)}`]: { status: 204 } });
+    await remove(adapter);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.method).toBe("DELETE");
+    expect(f.calls[0]!.headers.get("authorization")).toBe("Bearer TOKEN");
+  });
+
+  it("refuses ids that are not LinkedIn post URNs, without calling LinkedIn", async () => {
+    const { f, adapter } = setup({});
+    for (const bad of ["../me", "urn:li:person:782bbtaQ", "urn:li:share:12/../x", "", "123"]) {
+      await expect(remove(adapter, bad)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("reports LinkedIn errors and does not retry", async () => {
+    const path = `DELETE /v2/ugcPosts/${encodeURIComponent(POST_URN)}`;
+    const { f, adapter } = setup({ [path]: { status: 403, body: { message: "not allowed" } } });
+    await expect(remove(adapter)).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
+    expect(f.calls).toHaveLength(1);
+  });
+});

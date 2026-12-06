@@ -125,6 +125,15 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
       return parse(schema.commentThreads, await get("commentThreads", token, params), "comments");
     },
 
+    /** Deletes a video (50 quota units). Answers 204. */
+    async deleteVideo(token: string, id: string): Promise<void> {
+      await httpRequest(`${API}/videos?${new URLSearchParams({ id })}`, {
+        ...base,
+        method: "DELETE",
+        headers: bearer(token),
+      });
+    },
+
     /** Step 1 of a resumable upload: sends the metadata and returns the session URL. Creates no video yet. */
     async startUpload(token: string, metadata: object, size: number, contentType: string): Promise<string> {
       const res = await httpRequest(`${UPLOAD}?uploadType=resumable&part=snippet,status`, {

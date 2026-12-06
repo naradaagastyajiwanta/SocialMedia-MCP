@@ -42,3 +42,8 @@ export async function publishToYoutube(
     throw e;
   }
 }
+
+export async function removeFromYoutube(api: YoutubeApi, token: string, videoId: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) throw new AppError("INVALID_INPUT", `Not a YouTube video id: ${videoId}`);
+  await api.deleteVideo(token, videoId);
+}

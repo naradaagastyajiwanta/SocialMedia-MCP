@@ -130,6 +130,15 @@ export function createLinkedinApi(opts: LinkedinApiOptions = {}) {
       });
     },
 
+    /** Deletes a post. LinkedIn answers 204 with no body. */
+    async deletePost(token: string, urn: string): Promise<void> {
+      await httpRequest(`${API}/ugcPosts/${encodeURIComponent(urn)}`, {
+        ...base,
+        method: "DELETE",
+        headers: restli(token),
+      });
+    },
+
     /** Makes the post public. NEVER retried. Returns the post URN from the `x-restli-id` header. */
     async createPost(token: string, post: object): Promise<string> {
       const res = await httpRequest(`${API}/ugcPosts`, {

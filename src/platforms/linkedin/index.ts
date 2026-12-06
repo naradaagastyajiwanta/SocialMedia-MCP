@@ -3,7 +3,7 @@ import { downloadMedia } from "../../core/media-download.js";
 import type { PlatformAdapter } from "../types.js";
 import { createLinkedinApi } from "./api.js";
 import { createLinkedinAuth, type LinkedinAuthConfig } from "./auth.js";
-import { publishToLinkedin, type Download } from "./publish.js";
+import { publishToLinkedin, removeFromLinkedin, type Download } from "./publish.js";
 import { validateLinkedin } from "./validate.js";
 
 export interface LinkedinAdapterOptions extends LinkedinAuthConfig {
@@ -19,6 +19,7 @@ export function createLinkedinAdapter(opts: LinkedinAdapterOptions): PlatformAda
     platform: "linkedin",
     validate: validateLinkedin,
     publish: ({ account, draft, accessToken }) => publishToLinkedin(api, accessToken, account, draft, download),
+    remove: ({ postId, accessToken }) => removeFromLinkedin(api, accessToken, postId),
     auth: createLinkedinAuth(api, opts),
   };
 }

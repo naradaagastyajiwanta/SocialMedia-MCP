@@ -377,3 +377,34 @@ describe("youtube read", () => {
     await expect(read.getProfile(ctx)).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
   });
 });
+
+describe("youtube remove", () => {
+  const remove = (a: ReturnType<typeof setup>["adapter"], postId = "NEWVID1") =>
+    a.remove!({ account, postId, accessToken: "TOKEN" });
+
+  it("sends one DELETE for the video id", async () => {
+    const { f, adapter } = setup({ "DELETE /youtube/v3/videos": { status: 204 } });
+    await remove(adapter);
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.query.get("id")).toBe("NEWVID1");
+    expect(f.calls[0]!.headers.get("authorization")).toBe("Bearer TOKEN");
+  });
+
+  it("refuses ids that are not video ids, without calling YouTube", async () => {
+    const { f, adapter } = setup({});
+    for (const bad of ["a,b", "x&part=snippet", "", "short", "../../x"]) {
+      await expect(remove(adapter, bad)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("maps a missing video to a platform error", async () => {
+    const { adapter } = setup({
+      "DELETE /youtube/v3/videos": {
+        status: 404,
+        body: { error: { code: 404, message: "videoNotFound", errors: [{ reason: "videoNotFound" }] } },
+      },
+    });
+    await expect(remove(adapter)).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
+  });
+});
