@@ -37,12 +37,24 @@ Alur resumable: unduh video (HTTPS publik, maks 200 MB, lihat `src/core/media-do
 
 Rencana awal saya menyebut biaya upload 1600 unit dan "proyek belum diaudit dipaksa privat". **Dokumentasi terbaru tidak lagi mendukung dua klaim itu apa adanya.** Karena itu kode tidak bergantung pada angka kuota: ia hanya memetakan error `quotaExceeded` dkk menjadi `RATE_LIMITED` ("reset tengah malam Pasifik"). Sebelum mengunggah rutin, buka halaman _Quota and Compliance Audits_ resmi dan periksa kuota harian serta aturan proyek belum diaudit untuk proyek Anda.
 
-## Yang belum terverifikasi nyata
+## Hasil uji nyata (6 Des 2026, channel pribadi)
 
-- Bentuk respons nyata (fixture dibuat dari dokumentasi).
-- Apakah scope di atas cukup untuk semua pembacaan.
-- Perilaku proyek yang belum diaudit saat mengunggah video publik.
+Terbukti dengan channel nyata:
+
+- [x] Login Google dengan refresh token; access token ±1 jam di-refresh otomatis sesaat sebelum dipakai.
+- [x] Profil channel, daftar video (`playlistItems` + `videos`), insight (views/likes/comments).
+- [x] Komentar: **butuh scope `youtube.force-ssl`**. Dengan `youtube.readonly` saja jawabannya "insufficient authentication scopes".
+- [x] Upload resumable video kecil (1,1 MB) sebagai `private`, lalu `delete_post` (`videos.delete`).
+- [x] Pemisah scope di URL otorisasi harus `%20`; `+` ditolak Google (`invalid_scope`).
+- [x] Proyek Google Cloud yang dipakai tidak menolak upload.
+
+Belum diuji nyata:
+
+- [ ] Kuota harian sebenarnya dan perilaku saat habis (kode memetakan `quotaExceeded` ke `RATE_LIMITED`).
+- [ ] Upload video besar (batas kode 200 MB) dan privasi `public`/`unlisted`.
+- [ ] Pembaruan refresh token yang kedaluwarsa (consent screen berstatus Testing mencabut refresh token setelah 7 hari).
+- [ ] YouTube Analytics API (belum dibuat).
 
 ## Hapus video
 
-Tool `delete_post` memanggil `DELETE youtube/v3/videos?id=<id>` (jalur kode sama dengan LinkedIn; id harus berbentuk id video YouTube). Belum diuji nyata.
+Tool `delete_post` memanggil `DELETE youtube/v3/videos?id=<id>` dan terbukti di uji nyata. Id harus berbentuk id video YouTube.
