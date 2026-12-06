@@ -8,6 +8,9 @@ const schema = z.object({
   SOCIAL_MCP_HOST: z.string().default("127.0.0.1"),
   SOCIAL_MCP_DB: z.string().default("social.db"),
   PUBLIC_BASE_URL: z.url().optional(),
+  SOCIAL_MCP_MEDIA_DIR: z.string().default("data/media"),
+  SOCIAL_MCP_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(2000).default(300),
+  SOCIAL_MCP_MEDIA_KEEP_HOURS: z.coerce.number().int().min(1).max(720).default(24),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
@@ -22,6 +25,9 @@ export interface Config {
   pathToken: string;
   encKey: string;
   dbPath: string;
+  mediaDir: string;
+  mediaMaxBytes: number;
+  mediaKeepSeconds: number;
   /** Public https origin, used to build OAuth redirect URIs. */
   publicBaseUrl?: string;
   instagram?: { appId: string; appSecret: string };
@@ -81,6 +87,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     pathToken: v.MCP_PATH_TOKEN,
     encKey: v.TOKEN_ENC_KEY,
     dbPath: v.SOCIAL_MCP_DB,
+    mediaDir: v.SOCIAL_MCP_MEDIA_DIR,
+    mediaMaxBytes: v.SOCIAL_MCP_MEDIA_MAX_MB * 1048576,
+    mediaKeepSeconds: v.SOCIAL_MCP_MEDIA_KEEP_HOURS * 3600,
     ...(v.PUBLIC_BASE_URL && { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") }),
     ...(instagram && { instagram: { appId: instagram.id, appSecret: instagram.secret } }),
     ...(youtube && { youtube: { clientId: youtube.id, clientSecret: youtube.secret } }),

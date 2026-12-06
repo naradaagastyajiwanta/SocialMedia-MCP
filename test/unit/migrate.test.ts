@@ -14,14 +14,14 @@ const dir = (files: Record<string, string>) => {
 describe("migrate", () => {
   it("applies the real migrations once and is idempotent", () => {
     const db = new DatabaseSync(":memory:");
-    expect(migrate(db)).toEqual([1, 2]);
+    expect(migrate(db)).toEqual([1, 2, 3]);
     expect(migrate(db)).toEqual([]);
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type='table'")
       .all()
       .map((r) => r["name"]);
     expect(tables).toEqual(
-      expect.arrayContaining(["accounts", "drafts", "audit_log", "oauth_states", "schema_migrations"]),
+      expect.arrayContaining(["accounts", "drafts", "audit_log", "oauth_states", "uploads", "schema_migrations"]),
     );
   });
 
