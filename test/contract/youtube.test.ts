@@ -50,7 +50,10 @@ const UPLOAD_SESSION = "https://www.googleapis.com/upload/youtube/v3/videos?uplo
 
 describe("youtube OAuth", () => {
   it("asks for offline access with consent and both scopes", () => {
-    const url = new URL(setup({}).auth.authorizeUrl("STATE"));
+    const raw = setup({}).auth.authorizeUrl("STATE");
+    expect(raw).not.toContain("+");
+    expect(raw).toContain("youtube.upload%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.readonly");
+    const url = new URL(raw);
     expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       client_id: "CID",

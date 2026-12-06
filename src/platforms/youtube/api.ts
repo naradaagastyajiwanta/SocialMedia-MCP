@@ -80,7 +80,8 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
         prompt: "consent",
         include_granted_scopes: "true",
       });
-      return `${AUTHORIZE}?${q}`;
+      // Google expects %20 between scopes; URLSearchParams would write "+".
+      return `${AUTHORIZE}?${q.toString().replaceAll("+", "%20")}`;
     },
 
     async exchangeCode(clientId: string, clientSecret: string, redirectUri: string, code: string) {
