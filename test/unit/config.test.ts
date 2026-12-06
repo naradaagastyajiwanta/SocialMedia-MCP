@@ -58,3 +58,41 @@ describe("parseEnvFile", () => {
     expect(parseEnvFile("# c\nA=1\nB='two'\n C = \"three\" \n")).toEqual({ A: "1", B: "two", C: "three" });
   });
 });
+
+describe("loadConfig: YouTube and LinkedIn", () => {
+  const base = { ...valid, PUBLIC_BASE_URL: "https://social.example.com" };
+
+  it("are optional", () => {
+    const c = loadConfig(valid);
+    expect(c.youtube).toBeUndefined();
+    expect(c.linkedin).toBeUndefined();
+  });
+
+  it("reads Google and LinkedIn credentials", () => {
+    expect(
+      loadConfig({
+        ...base,
+        GOOGLE_CLIENT_ID: "g",
+        GOOGLE_CLIENT_SECRET: "gs",
+        LINKEDIN_CLIENT_ID: "l",
+        LINKEDIN_CLIENT_SECRET: "ls",
+      }),
+    ).toMatchObject({
+      youtube: { clientId: "g", clientSecret: "gs" },
+      linkedin: { clientId: "l", clientSecret: "ls" },
+    });
+  });
+
+  it("needs each id and secret together", () => {
+    expect(() => loadConfig({ ...base, GOOGLE_CLIENT_ID: "g" })).toThrow(/GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/);
+    expect(() => loadConfig({ ...base, LINKEDIN_CLIENT_SECRET: "s" })).toThrow(
+      /LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET/,
+    );
+  });
+
+  it("needs the public URL", () => {
+    expect(() => loadConfig({ ...valid, LINKEDIN_CLIENT_ID: "l", LINKEDIN_CLIENT_SECRET: "s" })).toThrow(
+      /PUBLIC_BASE_URL/,
+    );
+  });
+});

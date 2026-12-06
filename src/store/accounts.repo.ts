@@ -70,12 +70,16 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
     },
 
     /** Replaces the stored token after a refresh. */
-    updateTokens(id: string, accessToken: string, expiresAt: number | null): void {
-      db.prepare("UPDATE accounts SET access_token_enc=?, expires_at=? WHERE id=?").run(
-        crypto.encrypt(accessToken),
-        expiresAt,
-        id,
-      );
+    /** Replaces the stored tokens after a refresh. The refresh token is kept unless the platform rotated it. */
+    updateTokens(id: string, accessToken: string, expiresAt: number | null, refreshToken?: string): void {
+      db.prepare(
+        "UPDATE accounts SET access_token_enc=?, expires_at=?, refresh_token_enc=COALESCE(?, refresh_token_enc) WHERE id=?",
+      ).run(crypto.encrypt(accessToken), expiresAt, refreshToken ? crypto.encrypt(refreshToken) : null, id);
+    },
+
+    getRefreshToken(id: string): string | undefined {
+      const r = db.prepare("SELECT refresh_token_enc FROM accounts WHERE id = ?").get(id);
+      return r?.["refresh_token_enc"] ? crypto.decrypt(String(r["refresh_token_enc"])) : undefined;
     },
 
     getAccessToken(id: string): string {

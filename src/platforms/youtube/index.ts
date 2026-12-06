@@ -1,9 +1,38 @@
 import { AppError } from "../../core/errors.js";
+import { downloadMedia } from "../../core/media-download.js";
 import type { PlatformAdapter } from "../types.js";
+import { createYoutubeApi } from "./api.js";
+import { createYoutubeAuth, type YoutubeAuthConfig } from "./auth.js";
+import { publishToYoutube, type Download } from "./publish.js";
+import { createYoutubeReader } from "./read.js";
+import { validateYoutube } from "./validate.js";
 
-// Stub: the real adapter is built in a later roadmap task (see docs/SOP.md).
-export const youtubeAdapter: PlatformAdapter = {
+export interface YoutubeAdapterOptions extends YoutubeAuthConfig {
+  fetch?: typeof fetch;
+  download?: Download;
+}
+
+export function createYoutubeAdapter(opts: YoutubeAdapterOptions): PlatformAdapter {
+  const api = createYoutubeApi(opts.fetch ? { fetch: opts.fetch } : {});
+  const download = opts.download ?? downloadMedia;
+  return {
+    platform: "youtube",
+    validate: validateYoutube,
+    publish: ({ draft, accessToken }) => publishToYoutube(api, accessToken, draft, download),
+    read: createYoutubeReader(api),
+    auth: createYoutubeAuth(api, opts),
+  };
+}
+
+/** Used when no Google app is configured: drafts can still be validated, connecting/publishing explains why not. */
+export const youtubeNotConfigured: PlatformAdapter = {
   platform: "youtube",
-  validate: () => [],
-  publish: () => Promise.reject(new AppError("NOT_IMPLEMENTED", "YouTube publishing is not implemented yet")),
+  validate: validateYoutube,
+  publish: () =>
+    Promise.reject(
+      new AppError(
+        "NOT_IMPLEMENTED",
+        "YouTube is not configured (set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PUBLIC_BASE_URL)",
+      ),
+    ),
 };

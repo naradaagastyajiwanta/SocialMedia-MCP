@@ -1,0 +1,16 @@
+{
+  "kind": "youtube#channelListResponse",
+  "items": [
+    {
+      "id": "UCabc123",
+      "snippet": { "title": "Naj Channel", "customUrl": "@najchannel" },
+      "statistics": {
+        "viewCount": "5000",
+        "subscriberCount": "321",
+        "hiddenSubscriberCount": false,
+        "videoCount": "12"
+      },
+      "contentDetails": { "relatedPlaylists": { "uploads": "UUabc123" } }
+    }
+  ]
+}

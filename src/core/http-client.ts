@@ -3,7 +3,8 @@ import { AppError } from "./errors.js";
 export interface HttpOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Record<string, string>;
-  body?: string | URLSearchParams;
+  /** string, form data, or a Blob (binary uploads). */
+  body?: string | URLSearchParams | Blob;
   timeoutMs?: number;
   maxBytes?: number;
   /** Extra attempts. Honoured ONLY for GET, so a publish call can never be repeated. */
@@ -34,8 +35,15 @@ async function readLimited(res: Response, maxBytes: number): Promise<string> {
   return text;
 }
 
-/** JSON request with timeout, size limit and GET-only retry. Returns `unknown`: validate it with zod. */
-export async function httpJson(url: string, opts: HttpOptions = {}): Promise<unknown> {
+export interface HttpResponse {
+  status: number;
+  headers: Headers;
+  /** Parsed JSON, or null for an empty body. Validate it with zod. */
+  body: unknown;
+}
+
+/** JSON request with timeout, size limit and GET-only retry. */
+export async function httpRequest(url: string, opts: HttpOptions = {}): Promise<HttpResponse> {
   const { method = "GET", timeoutMs, maxBytes, fetch: doFetch = fetch } = { ...DEFAULTS, ...opts };
   const attempts = method === "GET" ? 1 + (opts.retries ?? DEFAULTS.retries) : 1;
 
@@ -56,7 +64,7 @@ export async function httpJson(url: string, opts: HttpOptions = {}): Promise<unk
         throw opts.mapError?.(res.status, body) ?? statusToError(res.status, url);
       }
       const text = await readLimited(res, maxBytes);
-      return text ? (JSON.parse(text) as unknown) : null;
+      return { status: res.status, headers: res.headers, body: text ? parseJson(text) : null };
     } catch (e) {
       if (e instanceof AppError) throw e;
       if (attempt < attempts) {
@@ -66,4 +74,17 @@ export async function httpJson(url: string, opts: HttpOptions = {}): Promise<unk
       throw new AppError("NETWORK", "Network request failed or timed out", { cause: e });
     }
   }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (e) {
+    throw new AppError("PLATFORM_REJECTED", "The platform answered with something that is not JSON", { cause: e });
+  }
+}
+
+/** Same as `httpRequest` when only the JSON body matters. */
+export async function httpJson(url: string, opts: HttpOptions = {}): Promise<unknown> {
+  return (await httpRequest(url, opts)).body;
 }

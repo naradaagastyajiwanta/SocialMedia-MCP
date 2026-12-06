@@ -10,6 +10,10 @@ const schema = z.object({
   PUBLIC_BASE_URL: z.url().optional(),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  LINKEDIN_CLIENT_ID: z.string().min(1).optional(),
+  LINKEDIN_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
 export interface Config {
@@ -21,6 +25,8 @@ export interface Config {
   /** Public https origin, used to build OAuth redirect URIs. */
   publicBaseUrl?: string;
   instagram?: { appId: string; appSecret: string };
+  youtube?: { clientId: string; clientSecret: string };
+  linkedin?: { clientId: string; clientSecret: string };
 }
 
 /** Parse a `.env` file body. Real environment variables take precedence over it. */
@@ -43,24 +49,57 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error(`Invalid configuration: ${detail}`);
   }
   const v = parsed.data;
-  const hasInstagram = v.INSTAGRAM_APP_ID && v.INSTAGRAM_APP_SECRET;
-  if ((v.INSTAGRAM_APP_ID || v.INSTAGRAM_APP_SECRET) && !hasInstagram) {
-    throw new Error("Invalid configuration: INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET must be set together");
-  }
-  if (hasInstagram && !v.PUBLIC_BASE_URL) {
-    throw new Error("Invalid configuration: PUBLIC_BASE_URL is required when Instagram is configured");
+  const instagram = credentials(
+    "Instagram",
+    v.INSTAGRAM_APP_ID,
+    v.INSTAGRAM_APP_SECRET,
+    "INSTAGRAM_APP_ID",
+    "INSTAGRAM_APP_SECRET",
+  );
+  const youtube = credentials(
+    "YouTube",
+    v.GOOGLE_CLIENT_ID,
+    v.GOOGLE_CLIENT_SECRET,
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+  );
+  const linkedin = credentials(
+    "LinkedIn",
+    v.LINKEDIN_CLIENT_ID,
+    v.LINKEDIN_CLIENT_SECRET,
+    "LINKEDIN_CLIENT_ID",
+    "LINKEDIN_CLIENT_SECRET",
+  );
+  if ((instagram || youtube || linkedin) && !v.PUBLIC_BASE_URL) {
+    throw new Error(
+      "Invalid configuration: PUBLIC_BASE_URL is required when a platform is configured (OAuth redirect URIs)",
+    );
   }
   return {
-    ...(v.PUBLIC_BASE_URL ? { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") } : {}),
-    ...(hasInstagram
-      ? { instagram: { appId: v.INSTAGRAM_APP_ID as string, appSecret: v.INSTAGRAM_APP_SECRET as string } }
-      : {}),
     port: v.SOCIAL_MCP_PORT,
     host: v.SOCIAL_MCP_HOST,
     pathToken: v.MCP_PATH_TOKEN,
     encKey: v.TOKEN_ENC_KEY,
     dbPath: v.SOCIAL_MCP_DB,
+    ...(v.PUBLIC_BASE_URL && { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") }),
+    ...(instagram && { instagram: { appId: instagram.id, appSecret: instagram.secret } }),
+    ...(youtube && { youtube: { clientId: youtube.id, clientSecret: youtube.secret } }),
+    ...(linkedin && { linkedin: { clientId: linkedin.id, clientSecret: linkedin.secret } }),
   };
+}
+
+/** An id and a secret go together: both set, or neither. */
+function credentials(
+  label: string,
+  id: string | undefined,
+  secret: string | undefined,
+  idName: string,
+  secretName: string,
+) {
+  if (!id && !secret) return undefined;
+  if (!id || !secret)
+    throw new Error(`Invalid configuration: ${idName} and ${secretName} must be set together (${label})`);
+  return { id, secret };
 }
 
 export function loadConfigFromProcess(envFile = ".env"): Config {

@@ -6,6 +6,7 @@ import { createDraftService } from "./services/draft.service.js";
 import { createOAuthService } from "./services/oauth.service.js";
 import { createPublishService } from "./services/publish.service.js";
 import { createReadService } from "./services/read.service.js";
+import { createTokenService } from "./services/token.service.js";
 import { createAccountsRepo } from "./store/accounts.repo.js";
 import { createAuditRepo } from "./store/audit.repo.js";
 import { openDb } from "./store/db.js";
@@ -14,7 +15,7 @@ import { createOAuthStatesRepo } from "./store/oauth-states.repo.js";
 
 /** The single place where dependencies are wired together. Tests build their own with fakes. */
 export function createContext(
-  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram">,
+  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin">,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {
   const logger = overrides.logger ?? createLogger();
@@ -25,14 +26,16 @@ export function createContext(
   const drafts = createDraftsRepo(db);
   const audit = createAuditRepo(db);
   const states = createOAuthStatesRepo(db);
+  const tokens = createTokenService({ accounts, adapters, audit, logger });
   return {
     logger,
     accounts,
     drafts,
     audit,
+    tokens,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
-    publishService: createPublishService({ accounts, drafts, audit, adapters, logger }),
-    readService: createReadService({ accounts, adapters }),
+    publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens }),
+    readService: createReadService({ accounts, adapters, tokens }),
     oauthService: createOAuthService({ accounts, states, audit, adapters, logger }),
     close: () => db.close(),
   };

@@ -35,7 +35,7 @@ export function createInstagramAuth(api: InstagramApi, cfg: InstagramAuthConfig)
       };
     },
 
-    async refresh(accessToken): Promise<RefreshedToken> {
+    async refresh({ accessToken }): Promise<RefreshedToken> {
       const r = await api.refresh(accessToken);
       return { accessToken: r.access_token, expiresAt: nowSeconds() + r.expires_in };
     },

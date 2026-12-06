@@ -1,0 +1,6 @@
+{
+  "kind": "youtube#video",
+  "id": "NEWVID1",
+  "snippet": { "title": "My video" },
+  "status": { "privacyStatus": "private" }
+}

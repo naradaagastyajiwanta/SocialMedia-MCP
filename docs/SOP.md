@@ -272,9 +272,9 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 - `schedule_post`, `cancel_scheduled`, `list_scheduled`, worker PM2 terpisah, status `publishing` dengan penguncian agar tidak diproses dua kali.
 - KP: posting terjadwal terbit sekali pada waktunya, bertahan saat server restart.
 
-**Y1 — YouTube:** OAuth Google, baca channel dan analytics, upload video (resumable), pengaturan privasi dan judul, penanganan kuota harian. KP: video terunggah ke channel uji dan statusnya terbaca.
+**Y1 — YouTube: KODE SELESAI, uji nyata menunggu OAuth client Google.** OAuth Google (refresh on-demand), baca channel/video/komentar, upload resumable (default private), penanganan kuota. Belum: YouTube Analytics API. KP: video terunggah ke channel uji dan statusnya terbaca. Detail: `docs/platforms/youtube.md`.
 
-**L1 — LinkedIn:** OAuth, posting teks/gambar ke profil, lalu Page bila persetujuan produk sudah ada. KP: posting nyata ke akun uji.
+**L1 — LinkedIn: KODE SELESAI, uji nyata menunggu app LinkedIn.** OAuth, posting teks/gambar ke profil pribadi. Belum: video, Company Page (butuh persetujuan produk), pembacaan. KP: posting nyata ke akun uji. Detail: `docs/platforms/linkedin.md`.
 
 **F1 — Facebook Page dan Threads:** memakai ulang app Meta dan service OAuth yang sama.
 

@@ -9,6 +9,7 @@ import type {
   ProfileStats,
   PublishResult,
   RefreshedToken,
+  StoredTokens,
 } from "../domain/types.js";
 
 export interface PublishInput {
@@ -47,5 +48,12 @@ export interface PlatformReader {
 export interface PlatformAuth {
   authorizeUrl(state: string): string;
   completeAuthorization(code: string): Promise<ConnectedAccount>;
-  refresh(accessToken: string): Promise<RefreshedToken>;
+  refresh(tokens: StoredTokens): Promise<RefreshedToken>;
+  /**
+   * Refresh in the background when the token expires within this many seconds. Default 7 days.
+   * 0 = never in the background: the token is refreshed on demand just before use (short-lived tokens).
+   */
+  readonly proactiveRefreshSeconds?: number;
+  /** True when `refresh` only works with a stored refresh token (Google, LinkedIn). Without one the account must be reconnected. */
+  readonly requiresRefreshToken?: boolean;
 }

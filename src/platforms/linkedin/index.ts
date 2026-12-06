@@ -1,9 +1,36 @@
 import { AppError } from "../../core/errors.js";
+import { downloadMedia } from "../../core/media-download.js";
 import type { PlatformAdapter } from "../types.js";
+import { createLinkedinApi } from "./api.js";
+import { createLinkedinAuth, type LinkedinAuthConfig } from "./auth.js";
+import { publishToLinkedin, type Download } from "./publish.js";
+import { validateLinkedin } from "./validate.js";
 
-// Stub: the real adapter is built in a later roadmap task (see docs/SOP.md).
-export const linkedinAdapter: PlatformAdapter = {
+export interface LinkedinAdapterOptions extends LinkedinAuthConfig {
+  fetch?: typeof fetch;
+  download?: Download;
+}
+
+/** Personal profiles via "Share on LinkedIn". No `read`: member analytics need LinkedIn partner approval. */
+export function createLinkedinAdapter(opts: LinkedinAdapterOptions): PlatformAdapter {
+  const api = createLinkedinApi(opts.fetch ? { fetch: opts.fetch } : {});
+  const download = opts.download ?? downloadMedia;
+  return {
+    platform: "linkedin",
+    validate: validateLinkedin,
+    publish: ({ account, draft, accessToken }) => publishToLinkedin(api, accessToken, account, draft, download),
+    auth: createLinkedinAuth(api, opts),
+  };
+}
+
+export const linkedinNotConfigured: PlatformAdapter = {
   platform: "linkedin",
-  validate: () => [],
-  publish: () => Promise.reject(new AppError("NOT_IMPLEMENTED", "LinkedIn publishing is not implemented yet")),
+  validate: validateLinkedin,
+  publish: () =>
+    Promise.reject(
+      new AppError(
+        "NOT_IMPLEMENTED",
+        "LinkedIn is not configured (set LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, PUBLIC_BASE_URL)",
+      ),
+    ),
 };

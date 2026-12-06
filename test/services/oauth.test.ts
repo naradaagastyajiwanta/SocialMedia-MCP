@@ -19,7 +19,7 @@ function fakeAuth(overrides: Partial<PlatformAuth> = {}): PlatformAuth & { refre
         expiresAt: NOW + 60 * DAY,
         meta: { a: 1 },
       }),
-    refresh: (t) => {
+    refresh: ({ accessToken: t }) => {
       refreshCalls.push(t);
       return Promise.resolve({ accessToken: `${t}-refreshed`, expiresAt: NOW + 60 * DAY });
     },
@@ -125,6 +125,43 @@ describe("oauthService.refreshExpiring", () => {
       ...(expiresAt !== undefined && { expiresAt }),
     });
 
+  it("skips accounts it cannot refresh in the background: a missing refresh token, or an on-demand-only platform", async () => {
+    const needsRefreshToken = fakeAuth({ requiresRefreshToken: true });
+    const { ctx } = setup(needsRefreshToken);
+    save(ctx, "no-refresh-token", NOW + DAY);
+    expect(await ctx.oauthService.refreshExpiring(NOW)).toEqual({ refreshed: 0, failed: 0 });
+    expect(needsRefreshToken.refreshCalls).toEqual([]);
+
+    const onDemand = fakeAuth({ proactiveRefreshSeconds: 0 });
+    const other = setup(onDemand);
+    save(other.ctx, "short-lived", NOW - 10);
+    await other.ctx.oauthService.refreshExpiring(NOW);
+    expect(onDemand.refreshCalls).toEqual([]);
+  });
+
+  it("passes the stored refresh token to the platform and keeps a rotated one", async () => {
+    const seen: (string | undefined)[] = [];
+    const auth = fakeAuth({
+      requiresRefreshToken: true,
+      refresh: ({ refreshToken }) => {
+        seen.push(refreshToken);
+        return Promise.resolve({ accessToken: "new-access", refreshToken: "R2", expiresAt: NOW + 60 * DAY });
+      },
+    });
+    const { ctx } = setup(auth);
+    const id = ctx.accounts.save({
+      platform: "instagram",
+      handle: "@r",
+      externalId: "r",
+      accessToken: "a",
+      refreshToken: "R1",
+      expiresAt: NOW + DAY,
+    });
+    await ctx.oauthService.refreshExpiring(NOW);
+    expect(seen).toEqual(["R1"]);
+    expect(ctx.accounts.getRefreshToken(id)).toBe("R2");
+  });
+
   it("refreshes only tokens expiring within a week", async () => {
     const { ctx, auth } = setup();
     const soon = save(ctx, "soon", NOW + 3 * DAY);
@@ -141,7 +178,7 @@ describe("oauthService.refreshExpiring", () => {
     let n = 0;
     const { ctx } = setup(
       fakeAuth({
-        refresh: (t) =>
+        refresh: ({ accessToken: t }) =>
           n++ === 0
             ? Promise.reject(new AppError("PLATFORM_REJECTED", "too new"))
             : Promise.resolve({ accessToken: `${t}-r`, expiresAt: NOW + 60 * DAY }),
