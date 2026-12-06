@@ -1,5 +1,6 @@
 import type * as z from "zod";
 import { AppError } from "../../core/errors.js";
+import { describeShape } from "../../core/shape.js";
 import { httpJson } from "../../core/http-client.js";
 import * as schema from "./schemas.js";
 
@@ -38,7 +39,9 @@ export interface InstagramApiOptions {
 function parse<T extends z.ZodType>(s: T, data: unknown, what: string): z.output<T> {
   const r = s.safeParse(data);
   if (!r.success)
-    throw new AppError("PLATFORM_REJECTED", `Unexpected Instagram response for ${what}`, { cause: r.error });
+    throw new AppError("PLATFORM_REJECTED", `Unexpected Instagram response for ${what}: got ${describeShape(data)}`, {
+      cause: r.error,
+    });
   return r.data;
 }
 

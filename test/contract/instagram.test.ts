@@ -353,3 +353,15 @@ describe("validateInstagram", () => {
   it("requires public https media URLs", () =>
     expect(validateInstagram({ ...ok, media: [{ url: "http://x.test/a.jpg", type: "image" }] })[0]).toMatch(/https/));
 });
+
+describe("instagram unexpected responses", () => {
+  it("describes the shape of the response, not its values", async () => {
+    const { auth } = setup({ "POST /oauth/access_token": { body: { weird: { access_token: "LEAKME" }, n: 5 } } });
+    const err = await auth.completeAuthorization("CODE").catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: "PLATFORM_REJECTED",
+      message: expect.stringContaining("{weird: {access_token: string}, n: number}"),
+    });
+    expect(String((err as Error).message)).not.toContain("LEAKME");
+  });
+});
