@@ -52,3 +52,25 @@ describe("httpJson", () => {
     expect(await httpJson(url, { fetch: () => Promise.resolve(new Response("", { status: 200 })) })).toBeNull();
   });
 });
+
+describe("httpJson: large integer ids", () => {
+  const serve = (text: string) => () => Promise.resolve(new Response(text, { status: 200 }));
+
+  it("keeps 17-digit ids exact (JSON.parse would round them)", async () => {
+    const body = (await httpJson("https://x.test/", {
+      fetch: serve('{"user_id": 17841400000000001, "data": [{"id":17841400000000123}]}'),
+    })) as {
+      user_id: string;
+      data: { id: string }[];
+    };
+    expect(body.user_id).toBe("17841400000000001");
+    expect(body.data[0]!.id).toBe("17841400000000123");
+  });
+
+  it("leaves ordinary numbers, decimals and strings alone", async () => {
+    const body = await httpJson("https://x.test/", {
+      fetch: serve('{"n": 1234567890123, "f": 1.5, "s": "17841400000000001", "big": 1234567890123456.5}'),
+    });
+    expect(body).toMatchObject({ n: 1234567890123, f: 1.5, s: "17841400000000001" });
+  });
+});

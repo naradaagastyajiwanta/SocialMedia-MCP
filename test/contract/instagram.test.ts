@@ -354,6 +354,26 @@ describe("validateInstagram", () => {
     expect(validateInstagram({ ...ok, media: [{ url: "http://x.test/a.jpg", type: "image" }] })[0]).toMatch(/https/));
 });
 
+describe("instagram code exchange (shapes seen live)", () => {
+  it("accepts the live shape: a flat object, permissions as a list, user_id as a number", async () => {
+    const { auth } = setup({
+      "POST /oauth/access_token": {
+        body: {
+          access_token: "SHORT",
+          user_id: 12345,
+          permissions: ["instagram_business_basic", "instagram_business_content_publish"],
+        },
+      },
+      "GET /access_token": { body: fixture("instagram", "long-token") },
+      "GET /me": { body: { user_id: "17841400000000001", username: "naj.test", account_type: "BUSINESS" } },
+    });
+    expect(await auth.completeAuthorization("CODE")).toMatchObject({
+      externalId: "17841400000000001",
+      handle: "@naj.test",
+    });
+  });
+});
+
 describe("instagram unexpected responses", () => {
   it("describes the shape of the response, not its values", async () => {
     const { auth } = setup({ "POST /oauth/access_token": { body: { weird: { access_token: "LEAKME" }, n: 5 } } });

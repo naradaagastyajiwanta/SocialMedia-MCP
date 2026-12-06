@@ -76,9 +76,15 @@ export async function httpRequest(url: string, opts: HttpOptions = {}): Promise<
   }
 }
 
+/**
+ * Meta returns 17-digit ids as JSON numbers, and JSON.parse rounds anything above 2^53 without a warning.
+ * Integers of 16+ digits that are object values are quoted first, so ids survive as exact strings.
+ */
+const BIG_INT_VALUE = /("\s*:\s*)(-?\d{16,})(?=\s*[,}])/g;
+
 function parseJson(text: string): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text.replace(BIG_INT_VALUE, '$1"$2"')) as unknown;
   } catch (e) {
     throw new AppError("PLATFORM_REJECTED", "The platform answered with something that is not JSON", { cause: e });
   }
