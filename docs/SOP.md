@@ -142,6 +142,21 @@ Tipe: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `ci`. Badan co
 
 **Dilarang:** push langsung ke `main` untuk perubahan kode setelah CI ada, `--force` ke `main`, commit file rahasia, dan commit besar campur-aduk.
 
+### Aturan `.gitignore`
+
+`.gitignore` adalah garis pertahanan pertama untuk rahasia. Aturannya:
+
+- **Kelompok tetap.** Rahasia, data runtime, build, log, proses, editor/OS, dan pengaturan lokal Claude. Setiap kelompok diberi judul di file.
+- **Pola `.env*` diblokir, `.env.example` dikecualikan.** `.env.example` wajib selalu terlacak dan sinkron dengan `config.ts`.
+- **Hindari pola terlalu lebar** seperti `*secret*`. Pola itu ikut menyaring file sah dan membuat orang terbiasa memaksa `git add -f`. Gunakan pola spesifik: `client_secret*.json`, `*.pem`, `*.key`.
+- **Data runtime tidak pernah masuk git:** `*.db`, `*.db-*` (WAL), `media/`, `backups/`. Isinya token terenkripsi dan data pengguna.
+- **Fixture test tetap dilacak** (`test/fixtures/`), tetapi harus sudah dibersihkan dari data pribadi dan token.
+- **`.gitignore` tidak menghapus file yang sudah terlanjur dilacak.** Jalankan `git ls-files -ci --exclude-standard` (harus kosong). Kalau tidak kosong: `git rm --cached <file>`.
+- **Jangan paksa dengan `git add -f`** untuk menyiasati ignore. Kalau sebuah file sah tertahan, perbaiki polanya.
+- **Rahasia yang sudah masuk commit tidak cukup dihapus di commit berikutnya.** Anggap bocor: cabut/rotasi dulu, baru bersihkan riwayat.
+- **Sebelum commit:** `git status` lalu `git diff --cached --name-only` dan baca daftarnya. Satu kali cek menghemat insiden.
+- **Uji aturan baru** dengan `git check-ignore -v <path>` untuk file yang harus diabaikan dan yang harus terlacak.
+
 ## 9. Alur mengerjakan satu fitur
 
 1. **Pahami.** Tulis kriteria penerimaan dalam 3–5 poin yang bisa diuji. Kalau tidak jelas, tanya dulu.

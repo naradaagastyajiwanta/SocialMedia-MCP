@@ -1,5 +1,64 @@
-node_modules
-dist
+# ── Rahasia (JANGAN PERNAH di-commit) ────────────────────────────
 .env
-*.db*
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+*.token
+credentials*.json
+client_secret*.json
+service-account*.json
+.secrets/
+
+# ── Data runtime (token terenkripsi, jadwal, audit) ──────────────
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+data/
+backups/
 media/
+uploads/
+tmp/
+
+# ── Build dan dependensi ─────────────────────────────────────────
+node_modules/
+dist/
+build/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+.cache/
+.vitest-cache/
+
+# ── Log ──────────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+.pnpm-debug.log*
+
+# ── Proses dan PM2 ───────────────────────────────────────────────
+*.pid
+*.pid.lock
+.pm2/
+
+# ── Editor dan OS ────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Lokal Claude Code (pengaturan pribadi, bukan CLAUDE.md) ──────
+.claude/settings.local.json
+.claude/projects/
