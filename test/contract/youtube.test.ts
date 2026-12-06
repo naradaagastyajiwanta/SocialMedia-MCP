@@ -64,6 +64,7 @@ describe("youtube OAuth", () => {
     });
     expect(url.searchParams.get("scope")).toContain("youtube.upload");
     expect(url.searchParams.get("scope")).toContain("youtube.readonly");
+    expect(url.searchParams.get("scope")).toContain("youtube.force-ssl");
   });
 
   it("is refreshed on demand, never in the background", () => {
