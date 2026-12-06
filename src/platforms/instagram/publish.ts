@@ -7,12 +7,17 @@ export interface PublishTuning {
   /** Meta recommends polling a container once a minute, for at most 5 minutes. */
   pollIntervalMs: number;
   pollMaxAttempts: number;
+  /** Images are normally ready within seconds, so they are polled much faster than videos. */
+  imagePollIntervalMs: number;
+  imagePollMaxAttempts: number;
 }
 
 export const DEFAULT_TUNING: PublishTuning = {
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   pollIntervalMs: 60_000,
   pollMaxAttempts: 5,
+  imagePollIntervalMs: 3_000,
+  imagePollMaxAttempts: 10,
 };
 
 export interface InstagramTarget {
@@ -20,13 +25,17 @@ export interface InstagramTarget {
   accessToken: string;
 }
 
+/** Every container must be FINISHED before it is published or used as a carousel child ("Media ID is not available" otherwise). */
 async function waitUntilFinished(
   api: InstagramApi,
   token: string,
   containerId: string,
   t: PublishTuning,
+  kind: MediaItem["type"] = "video",
 ): Promise<void> {
-  for (let attempt = 1; attempt <= t.pollMaxAttempts; attempt++) {
+  const interval = kind === "image" ? t.imagePollIntervalMs : t.pollIntervalMs;
+  const maxAttempts = kind === "image" ? t.imagePollMaxAttempts : t.pollMaxAttempts;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const { status_code, status } = await api.containerStatus(token, containerId);
     if (status_code === "FINISHED") return;
     if (status_code === "ERROR" || status_code === "EXPIRED") {
@@ -35,11 +44,11 @@ async function waitUntilFinished(
         `Instagram could not process the media (${status_code}${status ? `: ${status}` : ""})`,
       );
     }
-    if (attempt < t.pollMaxAttempts) await t.sleep(t.pollIntervalMs);
+    if (attempt < maxAttempts) await t.sleep(interval);
   }
   throw new AppError(
     "PLATFORM_REJECTED",
-    "Instagram is still processing the video. Nothing was published; try again in a few minutes.",
+    "Instagram is still processing the media. Nothing was published; try again in a few minutes.",
   );
 }
 
@@ -53,8 +62,11 @@ async function createSingle(
   draft: Draft,
   t: PublishTuning,
 ) {
-  if (item.type === "image")
-    return api.createContainer(accessToken, igId, { image_url: item.url, ...captionOf(draft) });
+  if (item.type === "image") {
+    const c = await api.createContainer(accessToken, igId, { image_url: item.url, ...captionOf(draft) });
+    await waitUntilFinished(api, accessToken, c.id, t, "image");
+    return c;
+  }
   const shareToFeed = draft.options["share_to_feed"];
   const reel: Params = { media_type: "REELS", video_url: item.url, ...captionOf(draft) };
   if (typeof shareToFeed === "boolean") reel["share_to_feed"] = String(shareToFeed);
@@ -77,7 +89,7 @@ async function createCarousel(
         ? { image_url: item.url, is_carousel_item: "true" }
         : { media_type: "VIDEO", video_url: item.url, is_carousel_item: "true" };
     const child = await api.createContainer(accessToken, igId, params);
-    if (item.type === "video") await waitUntilFinished(api, accessToken, child.id, t);
+    await waitUntilFinished(api, accessToken, child.id, t, item.type);
     children.push(child.id);
   }
   return api.createContainer(accessToken, igId, {

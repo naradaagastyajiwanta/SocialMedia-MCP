@@ -37,7 +37,7 @@ function setup(routes: Parameters<typeof fakeFetch>[0]) {
   const adapter = createInstagramAdapter({
     ...cfg,
     fetch: f.fetch,
-    tuning: { sleep, pollIntervalMs: 1000, pollMaxAttempts: 3 },
+    tuning: { sleep, pollIntervalMs: 1000, pollMaxAttempts: 3, imagePollIntervalMs: 10, imagePollMaxAttempts: 4 },
   });
   return { f, sleep, adapter, read: adapter.read!, auth: adapter.auth! };
 }
@@ -207,6 +207,7 @@ describe("instagram publish", () => {
   it("publishes one image: container, then media_publish exactly once", async () => {
     const { adapter, f, sleep } = setup({
       [`POST /${IG}/media`]: { body: { id: "CONT1" } },
+      "GET /CONT1": [{ body: { status_code: "IN_PROGRESS" } }, { body: { status_code: "FINISHED" } }],
       [`POST /${IG}/media_publish`]: { body: { id: "MEDIA1" } },
       "GET /MEDIA1": { body: { permalink: "https://www.instagram.com/p/XYZ/" } },
     });
@@ -217,14 +218,31 @@ describe("instagram publish", () => {
       caption: "hello",
       access_token: "TOKEN",
     });
-    expect(f.calls[1]!.form.get("creation_id")).toBe("CONT1");
+    // Live bug: publishing right after creation gave "Media ID is not available". Wait until FINISHED first.
+    const order = f.calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.slice(0, 4)).toEqual([`POST /${IG}/media`, "GET /CONT1", "GET /CONT1", `POST /${IG}/media_publish`]);
+    expect(f.calls[3]!.form.get("creation_id")).toBe("CONT1");
     expect(f.count(`POST /${IG}/media_publish`)).toBe(1);
-    expect(sleep).not.toHaveBeenCalled();
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(10); // images poll fast, videos slowly
+  });
+
+  it("does NOT publish an image that never becomes ready", async () => {
+    const { adapter, f } = setup({
+      [`POST /${IG}/media`]: { body: { id: "C" } },
+      "GET /C": { body: { status_code: "IN_PROGRESS" } },
+    });
+    await expect(publish(adapter, draft([img()]))).rejects.toMatchObject({
+      message: expect.stringContaining("Nothing was published"),
+    });
+    expect(f.count(`POST /${IG}/media_publish`)).toBe(0);
+    expect(f.count("GET /C")).toBe(4);
   });
 
   it("still succeeds when only the permalink lookup fails", async () => {
     const { adapter } = setup({
       [`POST /${IG}/media`]: { body: { id: "C" } },
+      "GET /C": { body: { status_code: "FINISHED" } },
       [`POST /${IG}/media_publish`]: { body: { id: "M" } },
       "GET /M": { status: 500, body: {} },
     });
@@ -285,13 +303,16 @@ describe("instagram publish", () => {
         { body: { id: "K3" } },
         { body: { id: "PARENT" } },
       ],
+      "GET /K1": { body: { status_code: "FINISHED" } },
       "GET /K2": { body: { status_code: "FINISHED" } },
+      "GET /K3": { body: { status_code: "FINISHED" } },
       "GET /PARENT": { body: { status_code: "FINISHED" } },
       [`POST /${IG}/media_publish`]: { body: { id: "M" } },
       "GET /M": { body: {} },
     });
     const r = await publish(adapter, draft([img(1), vid(2), img(3)]));
     expect(r.ok).toBe(true);
+    for (const child of ["K1", "K2", "K3"]) expect(f.count(`GET /${child}`)).toBe(1); // every child is FINISHED before the parent
     const forms = f.calls.filter((c) => c.path === `/${IG}/media`).map((c) => Object.fromEntries(c.form));
     expect(forms[0]).toMatchObject({ image_url: "https://cdn.example.com/1.jpg", is_carousel_item: "true" });
     expect(forms[1]).toMatchObject({
@@ -306,6 +327,7 @@ describe("instagram publish", () => {
   it("NEVER retries media_publish: an unknown outcome is reported, not repeated", async () => {
     const { adapter, f } = setup({
       [`POST /${IG}/media`]: { body: { id: "C" } },
+      "GET /C": { body: { status_code: "FINISHED" } },
       [`POST /${IG}/media_publish`]: { status: 503, body: {} },
     });
     await expect(publish(adapter, draft([img()]))).rejects.toMatchObject({
