@@ -39,9 +39,10 @@ Terbukti dengan akun nyata:
 - [x] Posting teks dengan visibilitas `connections`.
 - [x] `DELETE /v2/ugcPosts/{urn}` lewat `delete_post`; coba hapus kedua ditolak oleh server.
 
+- [x] Posting video 15 MB (7 Des 2026): register, `PUT`, status `AVAILABLE`, `ugcPosts` `VIDEO` selesai dalam ±25 detik; ID `urn:li:ugcPost:...`, visibilitas `connections`. Postingan uji dibiarkan tayang atas permintaan pengguna.
+
 Belum diuji nyata:
 
-- [ ] Posting video (alur di atas dibangun dari dokumentasi resmi Vector Assets API; belum diuji dengan akun nyata)
 - [ ] Posting dengan gambar (`assets?action=registerUpload` lalu `PUT`). Downloader media sudah terbukti pada YouTube.
 - [ ] Perilaku untuk Company Page (di luar cakupan).
 
