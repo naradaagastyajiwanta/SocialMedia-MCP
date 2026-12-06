@@ -252,17 +252,17 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 - PM2 + nginx + Cloudflare + domain, `/healthz`, rotasi token path, cadangan DB.
 - KP: Claude bisa memanggil `list_accounts` lewat HTTPS dari claude.ai.
 
-**I1 — Instagram: hubungkan akun — KODE SELESAI, uji nyata menunggu**
+**I1 — Instagram: hubungkan akun — SELESAI, teruji nyata (6 Des 2026)**
 
 - Alur OAuth Meta (state, token jangka panjang, refresh terjadwal), simpan akun Instagram Business.
 - KP: `list_accounts` menampilkan akun IG dengan tanggal kedaluwarsa. Token kedaluwarsa menghasilkan pesan "hubungkan ulang".
 
-**I2 — Instagram: baca data — KODE SELESAI, uji nyata menunggu**
+**I2 — Instagram: baca data — SELESAI, teruji nyata (6 Des 2026)**
 
 - `get_profile_stats`, `list_posts`, `get_post_insights`, `list_comments`.
 - KP: angka cocok dengan aplikasi Instagram pada akun uji. Rate limit ditangani dengan pesan jelas.
 
-**I3 — Instagram: posting — KODE SELESAI, uji nyata menunggu**
+**I3 — Instagram: posting — SELESAI untuk gambar tunggal, teruji nyata; carousel dan Reel belum diuji nyata**
 
 - Foto tunggal, carousel, lalu Reels, lewat alur container-lalu-publish. `media.service` menyediakan URL publik sementara. Validasi rasio, ukuran, dan panjang caption saat `create_draft`.
 - KP: satu posting nyata ke akun uji lewat `publish_draft` dengan konfirmasi. Tidak ada posting ganda saat dipanggil ulang.
@@ -272,9 +272,9 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 - `schedule_post`, `cancel_scheduled`, `list_scheduled`, worker PM2 terpisah, status `publishing` dengan penguncian agar tidak diproses dua kali.
 - KP: posting terjadwal terbit sekali pada waktunya, bertahan saat server restart.
 
-**Y1 — YouTube: KODE SELESAI, uji nyata menunggu OAuth client Google.** OAuth Google (refresh on-demand), baca channel/video/komentar, upload resumable (default private), penanganan kuota. Belum: YouTube Analytics API. KP: video terunggah ke channel uji dan statusnya terbaca. Detail: `docs/platforms/youtube.md`.
+**Y1 — YouTube: SELESAI, teruji nyata (6 Des 2026).** OAuth Google (refresh on-demand), baca channel/video/komentar, upload resumable (default private), penanganan kuota. Belum: YouTube Analytics API. KP: video terunggah ke channel uji dan statusnya terbaca. Hapus video lewat `delete_post`. Detail dan temuan uji nyata: `docs/platforms/youtube.md`.
 
-**L1 — LinkedIn: KODE SELESAI, uji nyata menunggu app LinkedIn.** OAuth, posting teks/gambar ke profil pribadi. Belum: video, Company Page (butuh persetujuan produk), pembacaan. KP: posting nyata ke akun uji. Detail: `docs/platforms/linkedin.md`.
+**L1 — LinkedIn: SELESAI untuk teks, teruji nyata (6 Des 2026); gambar belum diuji nyata.** OAuth, posting teks/gambar ke profil pribadi. Belum: video, Company Page (butuh persetujuan produk), pembacaan. KP: posting nyata ke akun uji. Hapus posting lewat `delete_post`. Detail dan temuan uji nyata: `docs/platforms/linkedin.md`.
 
 **F1 — Facebook Page dan Threads:** memakai ulang app Meta dan service OAuth yang sama.
 
@@ -285,3 +285,11 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 ## 14. Keputusan arsitektur (ADR)
 
 Setiap keputusan yang mahal diubah nanti ditulis di `docs/adr/NNNN-judul.md` dengan format: **Konteks → Keputusan → Alternatif → Konsekuensi**. Contoh yang perlu ditulis lebih awal: transport MCP tanpa sesi (stateless), SQLite bawaan Node vs Postgres, penyimpanan media sementara, pemisahan worker dari server HTTP.
+
+## Pelajaran dari uji nyata (6 Des 2026)
+
+Test berbasis fixture dari dokumentasi menangkap logika kita, bukan kenyataan platform. Uji nyata pertama menemukan enam masalah yang tidak mungkin terlihat dari fixture: pemisah scope OAuth (`+` vs `%20`), scope komentar YouTube, bug lookup DNS di Node 24, daftar `permissions` yang bukan string, id 17 digit yang dibulatkan `JSON.parse`, dan kontainer gambar Instagram yang harus ditunggu. Aturan turunannya:
+
+- Adapter baru tidak dianggap selesai sampai satu alur nyata (login, baca, posting, hapus bila ada) lolos pada akun uji. Fixture baru ditambahkan dari bentuk respons nyata (tanpa nilai rahasia).
+- Pesan error untuk respons yang tak terduga menyebut **struktur** respons (nama field dan tipe, tanpa nilai) lewat `describeShape`, supaya bisa dilaporkan tanpa membocorkan token.
+- Semua id dari platform diperlakukan sebagai string; integer 16+ digit dikutip sebelum `JSON.parse`.

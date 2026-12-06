@@ -29,11 +29,20 @@ Sumber: dokumentasi resmi LinkedIn "Share on LinkedIn", OAuth 3-legged, UGC Post
 - Seluruh gambar diunggah **sebelum** posting dibuat; gagal di tengah tidak menghasilkan posting. `POST /ugcPosts` **tidak pernah di-retry**; putus koneksi saat itu dilaporkan "tidak pasti, cek profil".
 - LinkedIn menolak konten duplikat (422); pesannya diteruskan apa adanya.
 
-## Yang belum terverifikasi nyata
+## Hasil uji nyata (6 Des 2026, akun pribadi)
 
-- Bentuk respons nyata dan nama header (fixture dari dokumentasi).
-- Apakah endpoint `ugcPosts`/`assets` masih dilayani untuk app baru atau sudah harus pindah ke `rest/posts` + `rest/images` (versi berheader `LinkedIn-Version`). **Uji nyata pertama harus memeriksa ini**; bila ditolak, ganti di `api.ts` saja (lapisan lain tak berubah).
+Terbukti dengan akun nyata:
+
+- [x] Login OAuth, `userinfo`, id anggota (`sub`). Token berlaku 60 hari; **tidak ada refresh token** untuk app self-serve, jadi hubungkan ulang tiap ±60 hari.
+- [x] `POST /v2/ugcPosts` masih dilayani untuk app baru (tidak perlu pindah ke `rest/posts`). ID posting dari header `x-restli-id` (`urn:li:share:...`).
+- [x] Posting teks dengan visibilitas `connections`.
+- [x] `DELETE /v2/ugcPosts/{urn}` lewat `delete_post`; coba hapus kedua ditolak oleh server.
+
+Belum diuji nyata:
+
+- [ ] Posting dengan gambar (`assets?action=registerUpload` lalu `PUT`). Downloader media sudah terbukti pada YouTube.
+- [ ] Perilaku untuk Company Page (di luar cakupan).
 
 ## Hapus posting
 
-Tool `delete_post` (dua langkah, masuk `audit_log`) memanggil `DELETE /v2/ugcPosts/{urn}`. Hanya id yang tersimpan di hasil draft yang dipakai, dan formatnya harus `urn:li:share:<angka>` atau `urn:li:ugcPost:<angka>`. Hasil uji nyata dicatat di bagian bawah file ini setelah dijalankan.
+Tool `delete_post` (dua langkah, masuk `audit_log`) memanggil `DELETE /v2/ugcPosts/{urn}`. Hanya id yang tersimpan di hasil draft yang dipakai, dan formatnya harus `urn:li:share:<angka>` atau `urn:li:ugcPost:<angka>`.

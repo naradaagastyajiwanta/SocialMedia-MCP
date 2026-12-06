@@ -61,13 +61,20 @@ Scope yang diminta: `instagram_business_basic`, `instagram_business_content_publ
 - Bila video gagal diproses atau tidak selesai, **tidak ada yang dipublikasikan**; container yang tersisa kedaluwarsa sendiri dalam 24 jam.
 - Insights: satu metrik yang tidak didukung menolak seluruh permintaan, jadi bila permintaan gabungan ditolak, adapter mencoba tiap metrik sendiri-sendiri dan mengembalikan yang berhasil.
 
-## Belum terverifikasi dengan akun nyata
+## Hasil uji nyata (6 Des 2026, akun Creator)
 
-Test otomatis memakai fixture berdasarkan dokumentasi, bukan panggilan ke Instagram. Hal yang **harus dicek pada uji pertama dengan akun uji** sebelum dianggap selesai:
+Terbukti dengan akun nyata:
 
-- [ ] Nama scope insights (`instagram_business_manage_insights`) dan apakah semua scope di atas diterima.
-- [ ] Daftar metrik insights per jenis media (`reach, likes, comments, saved, shares, total_interactions, views`); metrik yang tidak didukung akan dilewati otomatis, tetapi daftar finalnya perlu dipastikan.
-- [ ] Bentuk respons penukaran code (flat atau dibungkus `data`); keduanya sudah didukung.
-- [ ] Posting foto, carousel campuran, dan Reel sungguhan ke akun uji.
+- [x] Login OAuth, tukar code, token panjang (60 hari), `/me`. Scope yang diminta diterima semua.
+- [x] Bentuk respons tukar code **sebenarnya**: objek datar `{access_token, user_id: number, permissions: [string, ...]}`. `permissions` adalah **daftar**, dan `user_id` 17 digit datang sebagai **angka** sehingga `JSON.parse` bisa membulatkannya. Klien HTTP kini mengutip integer 16+ digit sebelum parse.
+- [x] Profil, daftar posting, insight per posting (reach, likes, comments, saved, shares, total_interactions, views), komentar (kosong tanpa error).
+- [x] Posting satu gambar: **semua container harus `FINISHED` sebelum `media_publish`**, juga untuk gambar. Tanpa menunggu, hasilnya "Media ID is not available". Gambar dipoll tiap 3 dtk (maks 10x), video tiap menit (maks 5x).
+- [x] Tidak ada API hapus posting Instagram: posting uji harus dihapus manual.
+- [x] Akun harus punya peran Instagram Tester selama app berstatus Development; redirect URI didaftarkan di _Business login settings_.
+
+Belum diuji nyata:
+
+- [ ] Carousel campuran dan Reel.
 - [ ] Refresh token pada token yang berumur >24 jam.
 - [ ] Batas hashtag 30 dan caption 2.200 pada kenyataan.
+- [ ] Insights untuk jenis media selain feed (Reels, Stories).
