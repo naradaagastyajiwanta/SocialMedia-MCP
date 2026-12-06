@@ -61,16 +61,33 @@ const blocked = (host: string) =>
     `Media URL points to a non-public address (${host}); only public https URLs are allowed`,
   );
 
-/** Resolves the host and refuses any non-public address, at connect time, so DNS rebinding cannot slip through. */
-const safeLookup: NonNullable<Parameters<typeof httpsRequest>[1]>["lookup"] = (hostname, _opts, cb) => {
-  dnsLookup(hostname, { all: true }, (err, addresses) => {
-    if (err) return cb(err, "", 4);
-    const bad = addresses.find((a) => !isPublicIp(a.address));
-    if (!addresses.length || bad) return cb(blocked(hostname), "", 4);
-    const first = addresses[0]!;
-    cb(null, first.address, first.family);
-  });
-};
+export interface ResolvedAddress {
+  address: string;
+  family: number;
+}
+type Resolve = (hostname: string, cb: (err: Error | null, addresses: ResolvedAddress[]) => void) => void;
+
+const resolveAll: Resolve = (hostname, cb) =>
+  dnsLookup(hostname, { all: true }, (err, addresses) => cb(err, addresses));
+
+type LookupCallback = (err: Error | null, address: string | ResolvedAddress[], family?: number) => void;
+
+/**
+ * Resolves the host and refuses any non-public address, at connect time, so DNS rebinding cannot slip through.
+ * Node calls `lookup` with `all: true` (happy eyeballs) and then expects a list, otherwise a single address.
+ */
+export function createSafeLookup(resolve: Resolve = resolveAll) {
+  return (hostname: string, options: { all?: boolean }, cb: LookupCallback): void => {
+    resolve(hostname, (err, addresses) => {
+      if (err) return cb(err, "", 4);
+      if (addresses.length === 0 || addresses.some((a) => !isPublicIp(a.address))) return cb(blocked(hostname), "", 4);
+      if (options.all) return cb(null, addresses);
+      const first = addresses[0]!;
+      cb(null, first.address, first.family);
+    });
+  };
+}
+const safeLookup = createSafeLookup() as NonNullable<Parameters<typeof httpsRequest>[1]>["lookup"];
 
 function defaultGet(timeoutMs: number): NonNullable<DownloadOptions["get"]> {
   return (url) =>
