@@ -4,6 +4,7 @@ import type { Account, Draft, MediaItem, PublishResult } from "../domain/types.j
 import type { AdapterMap } from "../platforms/registry.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
+import type { TokenService } from "./token.service.js";
 import type { DraftsRepo } from "../store/drafts.repo.js";
 
 export interface PublishServiceDeps {
@@ -12,6 +13,7 @@ export interface PublishServiceDeps {
   audit: AuditRepo;
   adapters: AdapterMap;
   logger: Logger;
+  tokens: TokenService;
 }
 
 export interface PublishPreview {
@@ -23,7 +25,7 @@ export interface PublishPreview {
   options: Record<string, unknown>;
 }
 
-export function createPublishService({ accounts, drafts, audit, adapters, logger }: PublishServiceDeps) {
+export function createPublishService({ accounts, drafts, audit, adapters, logger, tokens }: PublishServiceDeps) {
   function load(draftId: string): { draft: Draft; targets: Account[] } {
     const draft = drafts.get(draftId);
     if (!draft) throw new AppError("NOT_FOUND", `Draft ${draftId} not found`);
@@ -38,7 +40,7 @@ export function createPublishService({ accounts, drafts, audit, adapters, logger
     const adapter = adapters[account.platform];
     if (!adapter) return { ok: false, error: `${account.platform} is not supported` };
     try {
-      return await adapter.publish({ account, draft, accessToken: accounts.getAccessToken(account.id) });
+      return await adapter.publish({ account, draft, accessToken: await tokens.freshAccessToken(account) });
     } catch (e) {
       const err = toAppError(e);
       if (err.code === "INTERNAL")

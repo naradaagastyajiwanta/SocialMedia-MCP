@@ -53,6 +53,7 @@ export function createOAuthService({ accounts, states, audit, adapters, logger }
         handle: connected.handle,
         externalId: connected.externalId,
         accessToken: connected.accessToken,
+        ...(connected.refreshToken && { refreshToken: connected.refreshToken }),
         ...(connected.expiresAt !== null && { expiresAt: connected.expiresAt }),
         meta: connected.meta,
       });
@@ -60,16 +61,22 @@ export function createOAuthService({ accounts, states, audit, adapters, logger }
       return accounts.get(id) as Account;
     },
 
-    /** Refreshes tokens that expire within a week. A failure on one account never stops the others. */
+    /** Refreshes tokens that are about to expire (per-platform window, default one week). A failure on one account never stops the others. */
     async refreshExpiring(nowSeconds = Math.floor(Date.now() / 1000)): Promise<{ refreshed: number; failed: number }> {
       let refreshed = 0;
       let failed = 0;
       for (const account of accounts.list()) {
         const auth = adapters[account.platform]?.auth;
-        if (!auth || account.expiresAt === null || account.expiresAt - nowSeconds > REFRESH_WINDOW_SECONDS) continue;
+        const window = auth?.proactiveRefreshSeconds ?? REFRESH_WINDOW_SECONDS;
+        if (!auth || window === 0 || account.expiresAt === null || account.expiresAt - nowSeconds > window) continue;
+        const refreshToken = accounts.getRefreshToken(account.id);
+        if (auth.requiresRefreshToken && !refreshToken) continue; // nothing to refresh with: the account must be reconnected
         try {
-          const next = await auth.refresh(accounts.getAccessToken(account.id));
-          accounts.updateTokens(account.id, next.accessToken, next.expiresAt);
+          const next = await auth.refresh({
+            accessToken: accounts.getAccessToken(account.id),
+            ...(refreshToken && { refreshToken }),
+          });
+          accounts.updateTokens(account.id, next.accessToken, next.expiresAt, next.refreshToken);
           audit.record("refresh_token", { id: account.id, platform: account.platform });
           refreshed++;
         } catch (e) {

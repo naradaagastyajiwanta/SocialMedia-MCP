@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "t1",
+      "snippet": {
+        "topLevelComment": {
+          "id": "c1",
+          "snippet": {
+            "textOriginal": "Great video",
+            "authorDisplayName": "Someone",
+            "publishedAt": "2026-12-02T10:00:00Z"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -85,7 +85,7 @@ describe("instagram OAuth", () => {
 
   it("refreshes a long-lived token", async () => {
     const { auth, f } = setup({ "GET /refresh_access_token": { body: fixture("instagram", "long-token") } });
-    const r = await auth.refresh("OLD");
+    const r = await auth.refresh({ accessToken: "OLD" });
     expect(r.accessToken).toBe("LONG_TOKEN");
     expect(f.calls[0]!.query.get("grant_type")).toBe("ig_refresh_token");
   });

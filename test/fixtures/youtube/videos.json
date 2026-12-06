@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "vid1",
+      "snippet": { "title": "First", "publishedAt": "2026-12-01T10:00:00Z" },
+      "statistics": { "viewCount": "100", "likeCount": "9", "commentCount": "2" }
+    },
+    {
+      "id": "vid2",
+      "snippet": { "title": "Second", "publishedAt": "2026-11-01T10:00:00Z" },
+      "statistics": { "viewCount": "7" }
+    }
+  ]
+}

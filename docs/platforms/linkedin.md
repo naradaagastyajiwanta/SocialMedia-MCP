@@ -1,0 +1,35 @@
+# LinkedIn
+
+Sumber: dokumentasi resmi LinkedIn "Share on LinkedIn", OAuth 3-legged, UGC Post API dan Assets API (Desember 2026). Kode: `src/platforms/linkedin/`. **Status: kode selesai, diuji hanya terhadap fixture turunan dokumentasi. Uji nyata menunggu app LinkedIn.**
+
+## Ruang lingkup
+
+- **Profil pribadi saja**, produk _Share on LinkedIn_ (`w_member_social`). Posting ke **Company Page** butuh produk _Community Management_ dengan persetujuan LinkedIn: belum dibuat.
+- **Tidak ada pembacaan** (profil/post/insight/komentar): data analytics anggota butuh program partner LinkedIn. Adapter sengaja tanpa `read`; tool baca menjawab "tidak didukung" untuk akun LinkedIn.
+- Teks dan gambar (maks 9, 10 MB per gambar). **Video belum didukung** (validasi menolaknya dengan pesan jelas).
+
+## Alur OAuth (diimplementasikan)
+
+1. `connect_account` → `linkedin.com/oauth/v2/authorization`, scope `openid profile w_member_social` (dipisah `%20`).
+2. Callback `PUBLIC_BASE_URL/oauth/linkedin/callback`; kode ditukar di `/oauth/v2/accessToken`.
+3. ID anggota dari `GET /v2/userinfo` (`sub`); penulis posting = `urn:li:person:<sub>`.
+4. Access token berlaku **60 hari**. Refresh token hanya diberikan ke app tertentu; bila ada, disimpan terenkripsi dan dipakai (di latar belakang sebelum 7 hari habis, atau sesaat sebelum dipakai). Bila tidak ada, setelah 60 hari akun harus dihubungkan ulang (`AUTH_EXPIRED`).
+
+## Cara membuat app (sekali, oleh pemilik akun)
+
+1. developer.linkedin.com → Create app (butuh sebuah Company Page sebagai pemilik app; boleh Page kosong).
+2. Tab Products: minta **Share on LinkedIn** dan **Sign In with LinkedIn using OpenID Connect** (keduanya self-serve).
+3. Tab Auth: tambahkan Authorized redirect URL `https://<domain>/oauth/linkedin/callback`; salin Client ID dan Primary Client Secret ke `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (+ `PUBLIC_BASE_URL`). Jangan kirim lewat chat.
+
+## Posting (diimplementasikan)
+
+- Teks: `POST /v2/ugcPosts` (`shareMediaCategory: NONE`). Gambar: per gambar `POST /v2/assets?action=registerUpload` → `PUT` byte ke `uploadUrl` → `shareMediaCategory: IMAGE` dengan URN asset. Header `X-Restli-Protocol-Version: 2.0.0`.
+- ID posting dari header respons **`x-restli-id`** (bukan body). Tanpa header itu: error jelas "cek profil sebelum mengulang".
+- Visibilitas `options.visibility`: `public` (default) atau `connections`.
+- Seluruh gambar diunggah **sebelum** posting dibuat; gagal di tengah tidak menghasilkan posting. `POST /ugcPosts` **tidak pernah di-retry**; putus koneksi saat itu dilaporkan "tidak pasti, cek profil".
+- LinkedIn menolak konten duplikat (422); pesannya diteruskan apa adanya.
+
+## Yang belum terverifikasi nyata
+
+- Bentuk respons nyata dan nama header (fixture dari dokumentasi).
+- Apakah endpoint `ugcPosts`/`assets` masih dilayani untuk app baru atau sudah harus pindah ke `rest/posts` + `rest/images` (versi berheader `LinkedIn-Version`). **Uji nyata pertama harus memeriksa ini**; bila ditolak, ganti di `api.ts` saja (lapisan lain tak berubah).

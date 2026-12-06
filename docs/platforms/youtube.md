@@ -1,0 +1,44 @@
+# YouTube
+
+Sumber: dokumentasi resmi YouTube Data API v3 dan Google OAuth 2.0 (Desember 2026). Kode: `src/platforms/youtube/`. **Status: kode selesai, diuji hanya terhadap fixture turunan dokumentasi. Uji nyata menunggu OAuth client Google.**
+
+## Alur OAuth (diimplementasikan)
+
+1. `connect_account` → URL `accounts.google.com/o/oauth2/v2/auth` dengan `access_type=offline` dan `prompt=consent` (supaya Google selalu mengembalikan **refresh token**).
+2. Callback `PUBLIC_BASE_URL/oauth/youtube/callback`; kode ditukar di `oauth2.googleapis.com/token`.
+3. Tanpa refresh token, koneksi **ditolak** (access token hanya hidup ±1 jam). Pesan menyuruh mencabut izin lama di myaccount.google.com/permissions lalu menghubungkan ulang.
+4. Channel dibaca lewat `channels?mine=true`; akun Google tanpa channel ditolak.
+5. Access token **tidak di-refresh di latar belakang** (`proactiveRefreshSeconds: 0`). `tokenService` me-refresh sesaat sebelum dipakai (sisa < 2 menit atau sudah lewat), satu refresh bersama untuk panggilan paralel. `invalid_grant` → `AUTH_EXPIRED` (hubungkan ulang).
+
+Scope: `youtube.upload` dan `youtube.readonly`.
+
+## Cara membuat OAuth client (sekali, oleh pemilik akun)
+
+1. console.cloud.google.com → proyek baru → aktifkan **YouTube Data API v3**.
+2. OAuth consent screen: tipe External, tambahkan akun sendiri sebagai **Test user**. Status _Testing_ membuat refresh token **kedaluwarsa dalam 7 hari**; untuk pemakaian harian, ubah ke _In production_ (akan tampil peringatan "unverified app", aman untuk akun sendiri).
+3. Credentials → Create → OAuth client ID → **Web application**; Authorized redirect URI: `https://<domain>/oauth/youtube/callback`.
+4. Isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_BASE_URL` di `.env`. Jangan kirim lewat chat.
+
+## Upload (diimplementasikan)
+
+Alur resumable: unduh video (HTTPS publik, maks 200 MB, lihat `src/core/media-download.ts`) → `POST upload/youtube/v3/videos?uploadType=resumable&part=snippet,status` dengan metadata → URL sesi di header `Location` → `PUT` byte. Video baru ada setelah `PUT` sukses.
+
+- Satu video per draft. Judul: `options.title` atau baris pertama caption (maks 100 karakter, tanpa `<` `>`). Deskripsi: caption (maks 5000 byte).
+- `options.privacy`: `private` (**default kita**, karena default API adalah publik), `unlisted`, `public`.
+- `options.made_for_kids` **wajib** (true/false): YouTube mewajibkan deklarasi.
+- Opsional: `options.tags` (daftar string, total ≤ 500 karakter), `options.category_id` (default `22`).
+- `PUT` **tidak pernah di-retry**. Bila koneksi putus saat mengirim, hasilnya dilaporkan "tidak pasti, cek YouTube Studio" agar tidak membuat video ganda.
+
+## Membaca data (diimplementasikan)
+
+`channels` (profil, subscriber; bisa tersembunyi), `playlistItems` pada playlist uploads → `videos` (statistik), `commentThreads`. Angka dari Google berupa string dan diubah menjadi number. Metrik per video = views, likes, comments dari `statistics`. **Analytics mendalam (YouTube Analytics API: watch time, retensi) belum dibuat.**
+
+## Kuota dan kebijakan: hal yang perlu diverifikasi
+
+Rencana awal saya menyebut biaya upload 1600 unit dan "proyek belum diaudit dipaksa privat". **Dokumentasi terbaru tidak lagi mendukung dua klaim itu apa adanya.** Karena itu kode tidak bergantung pada angka kuota: ia hanya memetakan error `quotaExceeded` dkk menjadi `RATE_LIMITED` ("reset tengah malam Pasifik"). Sebelum mengunggah rutin, buka halaman _Quota and Compliance Audits_ resmi dan periksa kuota harian serta aturan proyek belum diaudit untuk proyek Anda.
+
+## Yang belum terverifikasi nyata
+
+- Bentuk respons nyata (fixture dibuat dari dokumentasi).
+- Apakah scope di atas cukup untuk semua pembacaan.
+- Perilaku proyek yang belum diaudit saat mengunggah video publik.

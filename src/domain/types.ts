@@ -50,6 +50,7 @@ export interface ConnectedAccount {
   externalId: string;
   handle: string;
   accessToken: string;
+  refreshToken?: string;
   /** Unix seconds. */
   expiresAt: number | null;
   meta: Record<string, unknown>;
@@ -57,7 +58,14 @@ export interface ConnectedAccount {
 
 export interface RefreshedToken {
   accessToken: string;
+  /** Present only when the platform rotated it. */
+  refreshToken?: string;
   expiresAt: number | null;
+}
+
+export interface StoredTokens {
+  accessToken: string;
+  refreshToken?: string;
 }
 
 export interface ProfileStats {

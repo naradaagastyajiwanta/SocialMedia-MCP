@@ -4,11 +4,23 @@ import { join } from "node:path";
 export interface Call {
   method: string;
   path: string;
+  host: string;
   query: URLSearchParams;
   form: URLSearchParams;
+  headers: Headers;
+  /** Parsed JSON request body, when it was sent as a JSON string. */
+  json: unknown;
+  /** Size in bytes of a binary (Blob) request body. */
+  blobSize: number | undefined;
 }
 
-type Reply = { status?: number; body: unknown } | ((call: Call) => { status?: number; body: unknown });
+interface ReplyShape {
+  status?: number;
+  /** Serialised as JSON. Omit for an empty body. */
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+type Reply = ReplyShape | ((call: Call) => ReplyShape);
 
 export const fixture = (platform: string, name: string): unknown =>
   JSON.parse(readFileSync(join(import.meta.dirname, "..", "fixtures", platform, `${name}.json`), "utf8"));
@@ -24,11 +36,16 @@ export function fakeFetch(routes: Record<string, Reply | Reply[]>) {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = init?.method ?? "GET";
     const path = url.pathname.replace(/^\/v\d+\.\d+/, "");
+    const rawBody = init?.body;
     const call: Call = {
       method,
       path,
+      host: url.host,
       query: url.searchParams,
-      form: new URLSearchParams(init?.body instanceof URLSearchParams ? init.body : ""),
+      form: new URLSearchParams(rawBody instanceof URLSearchParams ? rawBody : ""),
+      headers: new Headers(init?.headers),
+      json: typeof rawBody === "string" ? (JSON.parse(rawBody) as unknown) : undefined,
+      blobSize: rawBody instanceof Blob ? rawBody.size : undefined,
     };
     calls.push(call);
     const key = `${method} ${path}`;
@@ -38,8 +55,10 @@ export function fakeFetch(routes: Record<string, Reply | Reply[]>) {
     const n = used.get(key) ?? 0;
     used.set(key, n + 1);
     const reply = list[Math.min(n, list.length - 1)] as Reply;
-    const { status = 200, body } = typeof reply === "function" ? reply(call) : reply;
-    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    const { status = 200, body, headers } = typeof reply === "function" ? reply(call) : reply;
+    return Promise.resolve(
+      new Response(body === undefined ? null : JSON.stringify(body), { status, ...(headers && { headers }) }),
+    );
   };
   return {
     fetch: impl,

@@ -2,25 +2,24 @@ import { AppError } from "../core/errors.js";
 import type { AdapterMap } from "../platforms/registry.js";
 import type { PlatformReader, ReadContext } from "../platforms/types.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
+import type { TokenService } from "./token.service.js";
 
 export interface ReadServiceDeps {
   accounts: AccountsRepo;
   adapters: AdapterMap;
+  tokens: TokenService;
 }
 
-export function createReadService({ accounts, adapters }: ReadServiceDeps) {
+export function createReadService({ accounts, adapters, tokens }: ReadServiceDeps) {
   async function withReader<T>(
     accountId: string,
     fn: (reader: PlatformReader, ctx: ReadContext) => Promise<T>,
   ): Promise<T> {
     const account = accounts.get(accountId);
     if (!account) throw new AppError("NOT_FOUND", `Account ${accountId} not found`);
-    if (account.expiresAt !== null && account.expiresAt < Math.floor(Date.now() / 1000)) {
-      throw new AppError("AUTH_EXPIRED", `${account.platform} ${account.handle}: token expired, reconnect the account`);
-    }
     const reader = adapters[account.platform]?.read;
     if (!reader) throw new AppError("NOT_IMPLEMENTED", `Reading data from ${account.platform} is not available yet`);
-    return fn(reader, { account, accessToken: accounts.getAccessToken(account.id) });
+    return fn(reader, { account, accessToken: await tokens.freshAccessToken(account) });
   }
 
   return {
