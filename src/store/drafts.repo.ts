@@ -43,6 +43,16 @@ export function createDraftsRepo(db: DatabaseSync) {
       return find(id) as Draft;
     },
 
+    /** Drafts that target this account, whatever their status. */
+    listByAccount(accountId: string): Draft[] {
+      return db
+        .prepare(
+          "SELECT d.* FROM drafts d WHERE EXISTS (SELECT 1 FROM json_each(d.account_ids) j WHERE j.value = ?) ORDER BY d.created_at DESC",
+        )
+        .all(accountId)
+        .map(toDraft);
+    },
+
     list(status?: DraftStatus): Draft[] {
       const rows = status
         ? db.prepare("SELECT * FROM drafts WHERE status = ? ORDER BY created_at DESC").all(status)

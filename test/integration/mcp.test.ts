@@ -32,6 +32,7 @@ describe("MCP tools", () => {
       "connect_account",
       "create_draft",
       "delete_post",
+      "disconnect_account",
       "get_post_insights",
       "get_profile_stats",
       "list_accounts",
@@ -46,6 +47,18 @@ describe("MCP tools", () => {
   it("never returns a token", async () => {
     const { call } = await connect();
     expect((await call("list_accounts")).text).not.toContain("secret-token-123");
+  });
+
+  it("enforces the two-step disconnect flow end to end", async () => {
+    const { call, accountId } = await connect();
+    const preview = await call("disconnect_account", { account_id: accountId });
+    expect(preview.json()).toMatchObject({ preview: true, willDisconnect: "instagram/@a" });
+    expect(JSON.parse((await call("list_accounts")).text)).toHaveLength(1);
+
+    const done = await call("disconnect_account", { account_id: accountId, confirm: true });
+    expect(done.json()).toEqual({ disconnected: "instagram/@a" });
+    expect(JSON.parse((await call("list_accounts")).text)).toHaveLength(0);
+    expect((await call("disconnect_account", { account_id: accountId, confirm: true })).text).toMatch(/^\[NOT_FOUND\]/);
   });
 
   it("enforces the two-step delete flow end to end", async () => {
