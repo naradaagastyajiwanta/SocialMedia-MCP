@@ -24,6 +24,35 @@ describe("loadConfig", () => {
   });
 });
 
+describe("loadConfig: Instagram", () => {
+  const ig = { INSTAGRAM_APP_ID: "123", INSTAGRAM_APP_SECRET: "s", PUBLIC_BASE_URL: "https://social.example.com/" };
+
+  it("is optional", () => expect(loadConfig(valid).instagram).toBeUndefined());
+
+  it("reads the app and trims the trailing slash of the public URL", () => {
+    expect(loadConfig({ ...valid, ...ig })).toMatchObject({
+      instagram: { appId: "123", appSecret: "s" },
+      publicBaseUrl: "https://social.example.com",
+    });
+  });
+
+  it("needs the id and secret together", () => {
+    expect(() => loadConfig({ ...valid, INSTAGRAM_APP_ID: "1", PUBLIC_BASE_URL: ig.PUBLIC_BASE_URL })).toThrow(
+      /together/,
+    );
+  });
+
+  it("needs the public URL for OAuth redirects", () => {
+    expect(() => loadConfig({ ...valid, INSTAGRAM_APP_ID: "1", INSTAGRAM_APP_SECRET: "s" })).toThrow(/PUBLIC_BASE_URL/);
+  });
+
+  it("treats empty values from .env.example as unset", () => {
+    expect(() =>
+      loadConfig({ ...valid, INSTAGRAM_APP_ID: "", INSTAGRAM_APP_SECRET: "", PUBLIC_BASE_URL: "" }),
+    ).not.toThrow();
+  });
+});
+
 describe("parseEnvFile", () => {
   it("parses values, quotes and ignores comments", () => {
     expect(parseEnvFile("# c\nA=1\nB='two'\n C = \"three\" \n")).toEqual({ A: "1", B: "two", C: "three" });

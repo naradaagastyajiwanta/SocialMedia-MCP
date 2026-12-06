@@ -252,17 +252,17 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 - PM2 + nginx + Cloudflare + domain, `/healthz`, rotasi token path, cadangan DB.
 - KP: Claude bisa memanggil `list_accounts` lewat HTTPS dari claude.ai.
 
-**I1 — Instagram: hubungkan akun**
+**I1 — Instagram: hubungkan akun — KODE SELESAI, uji nyata menunggu**
 
 - Alur OAuth Meta (state, token jangka panjang, refresh terjadwal), simpan akun Instagram Business.
 - KP: `list_accounts` menampilkan akun IG dengan tanggal kedaluwarsa. Token kedaluwarsa menghasilkan pesan "hubungkan ulang".
 
-**I2 — Instagram: baca data**
+**I2 — Instagram: baca data — KODE SELESAI, uji nyata menunggu**
 
 - `get_profile_stats`, `list_posts`, `get_post_insights`, `list_comments`.
 - KP: angka cocok dengan aplikasi Instagram pada akun uji. Rate limit ditangani dengan pesan jelas.
 
-**I3 — Instagram: posting**
+**I3 — Instagram: posting — KODE SELESAI, uji nyata menunggu**
 
 - Foto tunggal, carousel, lalu Reels, lewat alur container-lalu-publish. `media.service` menyediakan URL publik sementara. Validasi rasio, ukuran, dan panjang caption saat `create_draft`.
 - KP: satu posting nyata ke akun uji lewat `publish_draft` dengan konfirmasi. Tidak ada posting ganda saat dipanggil ulang.

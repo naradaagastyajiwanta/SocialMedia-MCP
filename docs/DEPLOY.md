@@ -25,7 +25,7 @@ Migrasi hanya maju; cadangkan DB sebelum rilis yang menambah migrasi (`node scri
 3. Cek `curl -s https://social.najworks.com/healthz` → `ok`.
 4. Di claude.ai tambahkan custom connector dengan URL `https://social.najworks.com/mcp/<MCP_PATH_TOKEN>`.
 
-Nginx hanya meneruskan `/mcp/<token>` dan `/healthz`; semua path lain 404 dan log akses untuk `/mcp/` dimatikan karena URL-nya mengandung token.
+Nginx hanya meneruskan `/mcp/<token>`, `/oauth/<platform>/callback` dan `/healthz`; semua path lain 404 dan log akses untuk `/mcp/` dan `/oauth/` dimatikan karena URL-nya mengandung token atau kode otorisasi.
 
 ## Rahasia
 
@@ -38,3 +38,10 @@ Nginx hanya meneruskan `/mcp/<token>` dan `/healthz`; semua path lain 404 dan lo
 ## Pemantauan
 
 `pm2 logs social-mcp`, `pm2 describe social-mcp`, `tail ~/.pm2/logs/social-mcp-backup.log`.
+
+## Mengaktifkan Instagram
+
+1. Buat app Meta sesuai `docs/platforms/instagram.md`, dengan redirect URI `https://<domain>/oauth/instagram/callback`.
+2. Isi `.env`: `PUBLIC_BASE_URL`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` (ketiganya, atau tidak sama sekali).
+3. `pm2 restart social-mcp --update-env`.
+4. Di Claude: panggil `connect_account` (platform `instagram`), buka URL-nya, setujui. Akun muncul di `list_accounts`.

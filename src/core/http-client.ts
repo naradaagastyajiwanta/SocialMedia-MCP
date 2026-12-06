@@ -9,6 +9,8 @@ export interface HttpOptions {
   /** Extra attempts. Honoured ONLY for GET, so a publish call can never be repeated. */
   retries?: number;
   fetch?: typeof fetch;
+  /** Turn a failed response's body into a precise error (e.g. Meta's `error.code`). Return undefined to use the default. */
+  mapError?: (status: number, bodyText: string) => AppError | undefined;
 }
 
 const DEFAULTS = { timeoutMs: 15_000, maxBytes: 5 * 1024 * 1024, retries: 2 };
@@ -50,7 +52,8 @@ export async function httpJson(url: string, opts: HttpOptions = {}): Promise<unk
           await sleep(200 * 2 ** (attempt - 1));
           continue;
         }
-        throw statusToError(res.status, url);
+        const body = opts.mapError ? await readLimited(res, maxBytes).catch(() => "") : "";
+        throw opts.mapError?.(res.status, body) ?? statusToError(res.status, url);
       }
       const text = await readLimited(res, maxBytes);
       return text ? (JSON.parse(text) as unknown) : null;
