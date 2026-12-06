@@ -1,0 +1,245 @@
+# SOP Pengembangan — SocialMedia-MCP
+
+Dokumen ini adalah aturan kerja repo. Berlaku untuk manusia dan untuk Claude. Kalau aturan di sini bentrok dengan kebiasaan, aturan di sini menang. Kalau aturannya salah, ubah dokumen ini lewat PR, jangan dilanggar diam-diam.
+
+## 1. Prinsip
+
+1. **Aman dulu.** Server ini memegang token akun sosial media dan bisa memposting publik. Postingan publik tidak bisa ditarik kembali dengan bersih. Semua keputusan desain mengalah pada keamanan.
+2. **Sederhana dulu.** Tulis kode paling sederhana yang lolos kriteria penerimaan. Abstraksi baru hanya ditambah saat ada dua pemakai nyata, bukan karena "mungkin nanti".
+3. **Satu perubahan, satu tujuan.** Satu PR = satu fitur atau satu perbaikan. Refactor dan fitur tidak dicampur.
+4. **Bukti, bukan klaim.** Selesai berarti sudah dijalankan dan lolos cek (bagian 10), bukan "seharusnya jalan".
+5. **Verifikasi API sebelum menulis adapter.** Syarat dan batas API platform berubah. Baca dokumentasi resmi terbaru, catat di `docs/platforms/<nama>.md`, baru tulis kode.
+
+## 2. Struktur folder (target)
+
+```
+src/
+  server.ts              # bootstrap HTTP saja, tanpa logika bisnis
+  config.ts              # baca dan validasi env, satu-satunya tempat membaca process.env
+  mcp/
+    server.ts            # buildServer(): daftarkan semua tool
+    tools/               # satu file per kelompok: accounts.ts, drafts.ts, publish.ts, insights.ts
+  http/
+    auth.ts              # cek token path, rate limit
+    oauth.ts             # route callback OAuth per platform
+  services/              # logika bisnis lintas platform
+    publish.service.ts   # draft -> adapter -> hasil + audit
+    scheduler.ts         # worker postingan terjadwal
+    media.service.ts     # unggah media, URL publik sementara, validasi
+    oauth.service.ts     # state, PKCE, penyimpanan token, refresh
+  platforms/
+    types.ts             # kontrak PlatformAdapter
+    registry.ts
+    instagram/           # index.ts, api.ts (HTTP), schemas.ts (zod respons), mapper.ts
+    youtube/
+    linkedin/
+  store/
+    db.ts                # koneksi + migrasi
+    migrations/          # 001_init.sql, 002_...sql (hanya maju, tidak diedit)
+    accounts.repo.ts
+    drafts.repo.ts
+    audit.repo.ts
+  core/
+    crypto.ts            # AES-256-GCM
+    errors.ts            # AppError + kode error
+    logger.ts            # log terstruktur, redaksi rahasia
+    http-client.ts       # fetch + timeout + retry + batas ukuran
+test/
+  unit/                  # logika murni: crypto, mapper, validasi
+  contract/              # adapter vs fixture respons API (tanpa jaringan)
+  fixtures/<platform>/   # contoh respons API asli (tanpa data pribadi)
+docs/
+  SOP.md                 # dokumen ini
+  platforms/<nama>.md    # syarat, kuota, scope, keanehan API
+  adr/NNNN-judul.md      # keputusan arsitektur
+```
+
+Saat ini kode masih datar (`tools.ts`, `db.ts`). Pindahkan ke struktur di atas lewat tugas **R0** di roadmap, bukan sambil mengerjakan fitur.
+
+## 3. Aturan arsitektur
+
+Arah ketergantungan satu arah, tidak boleh melingkar:
+
+```
+mcp/tools -> services -> platforms
+                 \-> store
+        semuanya boleh memakai core
+```
+
+- **Tool tipis.** Tool hanya memvalidasi input (zod), memanggil satu service, dan memformat hasil. Dilarang ada logika platform atau SQL di dalam tool.
+- **Adapter terisolasi.** Hanya folder `platforms/<nama>/` yang boleh tahu endpoint, field, dan keanehan platform itu. Kode di luarnya hanya melihat tipe dari `platforms/types.ts`.
+- **Repo = satu-satunya pintu ke SQLite.** SQL hanya ada di `store/`. Query selalu berparameter, tidak pernah digabung dengan string.
+- **Env hanya dibaca di `config.ts`.** Modul lain menerima konfigurasi lewat import dari `config`, bukan `process.env`.
+- **Tanpa state global tersembunyi.** Dependensi dikirim lewat parameter atau dibuat di satu tempat (`mcp/server.ts`). Ini yang membuat unit test mudah.
+
+## 4. Konvensi kode
+
+**TypeScript**
+- `strict` selalu aktif. Dilarang `any` dan `as` tanpa komentar alasan. Data dari luar (respons API, input tool, env) berstatus `unknown` sampai divalidasi zod.
+- Import ESM memakai akhiran `.js` (aturan NodeNext). Gunakan `import type` untuk tipe.
+- Tanpa default export. Satu nama punya satu cara import.
+
+**Penamaan**
+- File `kebab-case.ts` untuk kelompok (`publish.service.ts`), folder platform memakai nama platform huruf kecil.
+- Fungsi memakai kata kerja (`publishDraft`), tipe memakai kata benda (`Draft`), boolean berawalan `is/has/can`.
+- Tool MCP memakai `snake_case` kata kerja_objek: `list_accounts`, `create_draft`.
+
+**Ukuran dan bentuk**
+- Fungsi idealnya ≤ 30 baris, file ≤ 200 baris. Kalau melewati, pecah menurut tanggung jawab, bukan menurut jumlah baris.
+- Parameter lebih dari tiga → pakai objek bernama.
+- Early return, hindari `if` bersarang lebih dari dua tingkat.
+- Tidak ada angka atau string ajaib. Beri nama konstanta, simpan di dekat pemakainya.
+
+**Komentar**
+- Komentar menjelaskan **kenapa**, bukan **apa**. Keanehan API platform wajib dikomentari dengan tautan ke dokumentasinya.
+- Tidak ada kode yang dikomentari dan tidak ada `TODO` tanpa nomor isu.
+
+**Dependensi**
+- Tambah paket hanya bila menghemat banyak kode atau menyangkut keamanan. Catat alasannya di PR. Pakai `fetch` bawaan Node dan `node:sqlite` bawaan sebelum mencari paket.
+
+## 5. Penanganan error dan logging
+
+- Satu kelas `AppError` dengan `code` (`AUTH_EXPIRED`, `RATE_LIMITED`, `INVALID_INPUT`, `PLATFORM_REJECTED`, `NOT_IMPLEMENTED`, ...) dan `message` yang aman ditampilkan ke pengguna.
+- Adapter menerjemahkan error platform ke `AppError`. Detail mentah masuk log, bukan ke pesan pengguna.
+- Tool mengembalikan `isError: true` dengan pesan yang bisa ditindaklanjuti ("Token Instagram kedaluwarsa, hubungkan ulang akun"), bukan stack trace.
+- **Panggilan jaringan wajib:** timeout (default 15 dtk), batas ukuran respons, dan retry dengan backoff **hanya** untuk operasi yang aman diulang (GET). Operasi publish **tidak pernah** di-retry otomatis, supaya tidak ada postingan ganda. Pakai idempotency key atau cek status lebih dulu bila platform mendukung.
+- Log terstruktur (JSON satu baris). Dilarang `console.log` di luar `logger`. Logger meredaksi kunci `token`, `secret`, `authorization`, `code`.
+
+## 6. Keamanan (wajib)
+
+| Aturan | Cara |
+|---|---|
+| Token tidak pernah keluar | Tidak ada tool yang mengembalikan token. Tersimpan terenkripsi AES-256-GCM. Tidak masuk log. |
+| Rahasia tidak masuk git | `.env`, `*.db`, `media/` ada di `.gitignore`. Cek `git diff --cached` sebelum commit. |
+| Aksi publik butuh konfirmasi | `publish_draft` dua langkah (`confirm=false` lalu `true`). Hal yang sama untuk `delete_post` dan `reply_comment`. |
+| Semua aksi tulis dicatat | Tulis ke `audit_log`: kapan, apa, akun mana, hasil. Tanpa isi rahasia. |
+| URL media divalidasi | Hanya `https`, tolak alamat privat/loopback (cegah SSRF), batasi tipe dan ukuran. |
+| OAuth aman | Parameter `state` acak sekali pakai, PKCE bila didukung, scope seminimal mungkin. |
+| Akses minimum | Token GitHub per repo, scope platform secukupnya, pisahkan app development dan production. |
+| Rahasia bocor = cabut | Token yang tampil di chat, log, atau commit dianggap bocor dan segera dicabut. |
+
+## 7. Pengujian
+
+Piramida: banyak unit, sedang contract, sangat sedikit end-to-end.
+
+- **Unit** (`test/unit`): logika murni seperti crypto, mapper, validasi, perhitungan jadwal. Cepat dan tanpa jaringan.
+- **Contract** (`test/contract`): adapter dijalankan terhadap fixture respons API, dengan `fetch` di-mock. Satu fixture sukses dan minimal satu fixture gagal (token kedaluwarsa, rate limit, ditolak platform) per operasi.
+- **Smoke** (manual, di akun uji): hanya sebelum rilis, dan hanya ke akun uji milik sendiri. **Tidak pernah memposting ke akun produksi dari test otomatis.**
+- Bug = tulis test yang gagal dulu, baru perbaiki.
+- Fixture diambil dari respons asli dan dibersihkan dari data pribadi.
+
+## 8. Git
+
+**Branch.** `main` selalu bisa dijalankan. Kerja di branch pendek (maks. beberapa hari): `feat/instagram-oauth`, `fix/youtube-quota`, `refactor/split-tools`, `docs/sop`, `chore/ci`.
+
+**Commit.** Conventional Commits, kalimat perintah, huruf kecil, ≤ 72 karakter:
+`feat(instagram): add oauth callback`, `fix(store): reject duplicate account`, `test(crypto): cover tampered ciphertext`.
+Tipe: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `ci`. Badan commit menjelaskan **kenapa**. Satu commit = satu perubahan logis yang lolos `npm run check`.
+
+**Identitas commit.** Pakai alamat noreply GitHub, bukan email pribadi.
+
+**Pull request.** Kecil (idealnya < 400 baris diff), deskripsi berisi: tujuan, cara menguji, dampak keamanan, dan risiko. Squash merge ke `main`. Rilis diberi tag `vMAJOR.MINOR.PATCH` (SemVer).
+
+**Dilarang:** push langsung ke `main` untuk perubahan kode setelah CI ada, `--force` ke `main`, commit file rahasia, dan commit besar campur-aduk.
+
+## 9. Alur mengerjakan satu fitur
+
+1. **Pahami.** Tulis kriteria penerimaan dalam 3–5 poin yang bisa diuji. Kalau tidak jelas, tanya dulu.
+2. **Riset.** Baca dokumentasi resmi platform, catat syarat dan batas di `docs/platforms/`. Untuk keputusan desain yang berpengaruh panjang, tulis ADR singkat.
+3. **Rancang kecil.** Tentukan file mana yang berubah dan kontrak tipenya (antarmuka dulu, isi belakangan).
+4. **Branch** dari `main` terbaru.
+5. **Tulis test** untuk perilaku yang diinginkan, jalankan, pastikan gagal.
+6. **Implementasi** sampai test lolos. Commit kecil dan sering.
+7. **Rapikan.** Hapus kode mati, periksa ukuran fungsi dan nama, pastikan tidak ada `any` atau log berisi rahasia.
+8. **Cek penuh:** `npm run check` (typecheck + test + build).
+9. **Uji nyata** bila menyentuh platform: jalankan di akun uji dan catat hasilnya di PR.
+10. **PR**, tinjau diff sendiri dulu, lalu squash merge.
+11. **Perbarui dokumen** yang terdampak (README, `docs/platforms`, SOP).
+
+## 10. Definition of Done
+
+Sebuah tugas selesai bila **semua** ini benar:
+
+- [ ] Kriteria penerimaan terpenuhi dan terbukti (test atau uji nyata).
+- [ ] `npm run check` lolos tanpa peringatan baru.
+- [ ] Ada test untuk perilaku baru, termasuk jalur gagal.
+- [ ] Tidak ada rahasia di diff, log, atau pesan error.
+- [ ] Aksi tulis memakai konfirmasi dan tercatat di audit log.
+- [ ] Error punya pesan yang bisa ditindaklanjuti.
+- [ ] Dokumen terkait diperbarui.
+- [ ] Commit rapi dan sesuai konvensi.
+
+## 11. Resep
+
+### Menambah platform baru
+1. Tulis `docs/platforms/<nama>.md`: scope, kuota, syarat review, jenis media, batas caption.
+2. Buat `src/platforms/<nama>/` dengan `api.ts`, `schemas.ts`, `mapper.ts`, `index.ts` (implementasi `PlatformAdapter`).
+3. Daftarkan di `registry.ts`.
+4. Tambah fixture dan contract test.
+5. Tambah route OAuth di `http/oauth.ts` dan scope minimum.
+6. Uji di akun uji, lalu PR.
+
+### Menambah tool MCP baru
+1. Tentukan: baca atau tulis. Tool tulis wajib punya `confirm` dan masuk audit.
+2. Skema zod untuk input, beri `description` yang jelas untuk model.
+3. Beri anotasi (`readOnlyHint` / `destructiveHint`).
+4. Tool memanggil service, bukan adapter atau repo langsung.
+5. Tambah test dan daftarkan di `mcp/server.ts`.
+
+### Mengubah skema database
+1. Tambah file migrasi baru bernomor di `store/migrations/`. File lama tidak pernah diedit.
+2. Migrasi harus aman dijalankan pada data yang sudah ada.
+3. Cadangkan DB sebelum menerapkan di server.
+
+## 12. Operasi dan rilis
+
+- Konfigurasi lewat `.env` (contoh di `.env.example`, harus selalu sinkron dengan `config.ts`).
+- Jalan di PM2 dengan nama `social-mcp`, dengar di `127.0.0.1:8794`, di belakang nginx dan Cloudflare.
+- Endpoint `/healthz` untuk pemantauan.
+- Cadangan `social.db` terjadwal harian dan dienkripsi. `TOKEN_ENC_KEY` dicadangkan terpisah dari DB. Tanpa kuncinya, token di DB tidak bisa dibaca.
+- Rilis: merge ke `main` → `npm ci && npm run build` → `pm2 restart social-mcp` → cek `/healthz` → uji satu tool baca. Rollback: checkout tag sebelumnya, build, restart.
+- Rotasi: token path MCP dan token GitHub dirotasi berkala dan segera bila bocor.
+
+## 13. Roadmap terperinci
+
+Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
+
+**R0 — Pondasi kode (1 PR)**
+- Pindah ke struktur folder bagian 2, pecah `tools.ts` dan `db.ts`, tambah `core/errors`, `core/logger`, `core/http-client`.
+- Sistem migrasi SQL bernomor menggantikan `CREATE TABLE IF NOT EXISTS`.
+- Skrip `typecheck`, `test`, `check`. Konfigurasi lint dan format. CI GitHub Actions menjalankan `check` pada tiap PR.
+- KP: perilaku 4 tool yang ada tidak berubah, test lama lolos, CI hijau.
+
+**R1 — Deploy kerangka**
+- PM2 + nginx + Cloudflare + domain, `/healthz`, rotasi token path, cadangan DB.
+- KP: Claude bisa memanggil `list_accounts` lewat HTTPS dari claude.ai.
+
+**I1 — Instagram: hubungkan akun**
+- Alur OAuth Meta (state, token jangka panjang, refresh terjadwal), simpan akun Instagram Business.
+- KP: `list_accounts` menampilkan akun IG dengan tanggal kedaluwarsa. Token kedaluwarsa menghasilkan pesan "hubungkan ulang".
+
+**I2 — Instagram: baca data**
+- `get_profile_stats`, `list_posts`, `get_post_insights`, `list_comments`.
+- KP: angka cocok dengan aplikasi Instagram pada akun uji. Rate limit ditangani dengan pesan jelas.
+
+**I3 — Instagram: posting**
+- Foto tunggal, carousel, lalu Reels, lewat alur container-lalu-publish. `media.service` menyediakan URL publik sementara. Validasi rasio, ukuran, dan panjang caption saat `create_draft`.
+- KP: satu posting nyata ke akun uji lewat `publish_draft` dengan konfirmasi. Tidak ada posting ganda saat dipanggil ulang.
+
+**S1 — Penjadwalan**
+- `schedule_post`, `cancel_scheduled`, `list_scheduled`, worker PM2 terpisah, status `publishing` dengan penguncian agar tidak diproses dua kali.
+- KP: posting terjadwal terbit sekali pada waktunya, bertahan saat server restart.
+
+**Y1 — YouTube:** OAuth Google, baca channel dan analytics, upload video (resumable), pengaturan privasi dan judul, penanganan kuota harian. KP: video terunggah ke channel uji dan statusnya terbaca.
+
+**L1 — LinkedIn:** OAuth, posting teks/gambar ke profil, lalu Page bila persetujuan produk sudah ada. KP: posting nyata ke akun uji.
+
+**F1 — Facebook Page dan Threads:** memakai ulang app Meta dan service OAuth yang sama.
+
+**T1 — TikTok dan X:** setelah audit app TikTok dan keputusan biaya API X.
+
+**P1 — Penyempurnaan:** `get_best_times`, ringkasan mingguan, balasan komentar dengan konfirmasi, dasbor kesehatan token.
+
+## 14. Keputusan arsitektur (ADR)
+
+Setiap keputusan yang mahal diubah nanti ditulis di `docs/adr/NNNN-judul.md` dengan format: **Konteks → Keputusan → Alternatif → Konsekuensi**. Contoh yang perlu ditulis lebih awal: transport MCP tanpa sesi (stateless), SQLite bawaan Node vs Postgres, penyimpanan media sementara, pemisahan worker dari server HTTP.
