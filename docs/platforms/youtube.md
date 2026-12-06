@@ -42,3 +42,7 @@ Rencana awal saya menyebut biaya upload 1600 unit dan "proyek belum diaudit dipa
 - Bentuk respons nyata (fixture dibuat dari dokumentasi).
 - Apakah scope di atas cukup untuk semua pembacaan.
 - Perilaku proyek yang belum diaudit saat mengunggah video publik.
+
+## Hapus video
+
+Tool `delete_post` memanggil `DELETE youtube/v3/videos?id=<id>` (jalur kode sama dengan LinkedIn; id harus berbentuk id video YouTube). Belum diuji nyata.

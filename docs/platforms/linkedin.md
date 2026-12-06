@@ -33,3 +33,7 @@ Sumber: dokumentasi resmi LinkedIn "Share on LinkedIn", OAuth 3-legged, UGC Post
 
 - Bentuk respons nyata dan nama header (fixture dari dokumentasi).
 - Apakah endpoint `ugcPosts`/`assets` masih dilayani untuk app baru atau sudah harus pindah ke `rest/posts` + `rest/images` (versi berheader `LinkedIn-Version`). **Uji nyata pertama harus memeriksa ini**; bila ditolak, ganti di `api.ts` saja (lapisan lain tak berubah).
+
+## Hapus posting
+
+Tool `delete_post` (dua langkah, masuk `audit_log`) memanggil `DELETE /v2/ugcPosts/{urn}`. Hanya id yang tersimpan di hasil draft yang dipakai, dan formatnya harus `urn:li:share:<angka>` atau `urn:li:ugcPost:<angka>`. Hasil uji nyata dicatat di bagian bawah file ini setelah dijalankan.

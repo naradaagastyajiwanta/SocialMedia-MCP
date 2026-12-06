@@ -67,3 +67,10 @@ export async function publishToLinkedin(
     throw e;
   }
 }
+
+/** Only posts of the form urn:li:share:<digits> or urn:li:ugcPost:<digits> are ever sent to LinkedIn's delete endpoint. */
+export async function removeFromLinkedin(api: LinkedinApi, token: string, postId: string): Promise<void> {
+  if (!/^urn:li:(share|ugcPost):\d+$/.test(postId))
+    throw new AppError("INVALID_INPUT", `Not a LinkedIn post id: ${postId}`);
+  await api.deletePost(token, postId);
+}

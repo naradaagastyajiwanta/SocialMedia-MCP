@@ -2,6 +2,7 @@ import type { Config } from "./config.js";
 import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
+import { createDeleteService } from "./services/delete.service.js";
 import { createDraftService } from "./services/draft.service.js";
 import { createOAuthService } from "./services/oauth.service.js";
 import { createPublishService } from "./services/publish.service.js";
@@ -35,6 +36,7 @@ export function createContext(
     tokens,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
     publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens }),
+    deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens }),
     readService: createReadService({ accounts, adapters, tokens }),
     oauthService: createOAuthService({ accounts, states, audit, adapters, logger }),
     close: () => db.close(),

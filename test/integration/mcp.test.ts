@@ -31,6 +31,7 @@ describe("MCP tools", () => {
     expect(names).toEqual([
       "connect_account",
       "create_draft",
+      "delete_post",
       "get_post_insights",
       "get_profile_stats",
       "list_accounts",
@@ -44,6 +45,32 @@ describe("MCP tools", () => {
   it("never returns a token", async () => {
     const { call } = await connect();
     expect((await call("list_accounts")).text).not.toContain("secret-token-123");
+  });
+
+  it("enforces the two-step delete flow end to end", async () => {
+    const counter = { removed: 0 };
+    const { call, accountId } = await connect(
+      fakeAdapter("instagram", undefined, undefined, {
+        remove: () => {
+          counter.removed++;
+          return Promise.resolve();
+        },
+      }),
+    );
+    const adapter = counter;
+    const id = String((await call("create_draft", { account_ids: [accountId], caption: "hi" })).json()["id"]);
+    expect((await call("delete_post", { draft_id: id })).text).toMatch(/^\[NOT_FOUND\]/);
+    await call("publish_draft", { draft_id: id, confirm: true });
+
+    const preview = await call("delete_post", { draft_id: id });
+    expect(preview.json()["preview"]).toBe(true);
+    expect(adapter.removed).toBe(0);
+
+    const done = await call("delete_post", { draft_id: id, confirm: true });
+    expect(done.isError).toBe(false);
+    expect(adapter.removed).toBe(1);
+    expect((await call("delete_post", { draft_id: id, confirm: true })).isError).toBe(true);
+    expect(adapter.removed).toBe(1);
   });
 
   it("enforces the two-step publish flow end to end", async () => {

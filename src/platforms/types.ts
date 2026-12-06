@@ -18,6 +18,12 @@ export interface PublishInput {
   accessToken: string;
 }
 
+export interface RemoveInput {
+  account: Account;
+  postId: string;
+  accessToken: string;
+}
+
 /**
  * One adapter per platform. Only `src/platforms/<name>/` may know that platform's endpoints and quirks.
  * `publish` must never retry by itself: a repeated call could create a duplicate public post.
@@ -27,6 +33,8 @@ export interface PlatformAdapter {
   /** Returns human-readable problems (empty = fine). Runs at draft time, before anything is public. */
   validate(content: DraftContent): string[];
   publish(input: PublishInput): Promise<PublishResult>;
+  /** Optional capability: remove a post this server published. Missing = the platform cannot (or may not) delete. */
+  remove?(input: RemoveInput): Promise<void>;
   readonly read?: PlatformReader;
   readonly auth?: PlatformAuth;
 }

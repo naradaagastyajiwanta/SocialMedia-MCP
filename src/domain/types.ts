@@ -25,6 +25,8 @@ export interface PublishResult {
   postId?: string;
   url?: string;
   error?: string;
+  /** Unix seconds. Set after the post was removed from the platform through this server. */
+  deletedAt?: number;
 }
 
 /** What a post looks like, independent of where it goes. Adapters validate and publish this. */
