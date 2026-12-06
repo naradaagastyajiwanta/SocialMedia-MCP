@@ -69,6 +69,15 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
       return id;
     },
 
+    /** Replaces the stored token after a refresh. */
+    updateTokens(id: string, accessToken: string, expiresAt: number | null): void {
+      db.prepare("UPDATE accounts SET access_token_enc=?, expires_at=? WHERE id=?").run(
+        crypto.encrypt(accessToken),
+        expiresAt,
+        id,
+      );
+    },
+
     getAccessToken(id: string): string {
       const r = db.prepare("SELECT access_token_enc FROM accounts WHERE id = ?").get(id);
       if (!r) throw new AppError("NOT_FOUND", `Account ${id} not found`);

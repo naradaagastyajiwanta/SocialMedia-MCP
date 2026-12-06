@@ -7,6 +7,9 @@ const schema = z.object({
   SOCIAL_MCP_PORT: z.coerce.number().int().min(1).max(65535).default(8794),
   SOCIAL_MCP_HOST: z.string().default("127.0.0.1"),
   SOCIAL_MCP_DB: z.string().default("social.db"),
+  PUBLIC_BASE_URL: z.url().optional(),
+  INSTAGRAM_APP_ID: z.string().min(1).optional(),
+  INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
 });
 
 export interface Config {
@@ -15,6 +18,9 @@ export interface Config {
   pathToken: string;
   encKey: string;
   dbPath: string;
+  /** Public https origin, used to build OAuth redirect URIs. */
+  publicBaseUrl?: string;
+  instagram?: { appId: string; appSecret: string };
 }
 
 /** Parse a `.env` file body. Real environment variables take precedence over it. */
@@ -29,13 +35,26 @@ export function parseEnvFile(body: string): Record<string, string> {
 
 /** The only place that reads the environment. Throws one readable error listing every bad variable. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  const parsed = schema.safeParse(env);
+  // `KEY=` lines (as in .env.example) mean "not set", not "empty string".
+  const set = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ""));
+  const parsed = schema.safeParse(set);
   if (!parsed.success) {
     const detail = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid configuration: ${detail}`);
   }
   const v = parsed.data;
+  const hasInstagram = v.INSTAGRAM_APP_ID && v.INSTAGRAM_APP_SECRET;
+  if ((v.INSTAGRAM_APP_ID || v.INSTAGRAM_APP_SECRET) && !hasInstagram) {
+    throw new Error("Invalid configuration: INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET must be set together");
+  }
+  if (hasInstagram && !v.PUBLIC_BASE_URL) {
+    throw new Error("Invalid configuration: PUBLIC_BASE_URL is required when Instagram is configured");
+  }
   return {
+    ...(v.PUBLIC_BASE_URL ? { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") } : {}),
+    ...(hasInstagram
+      ? { instagram: { appId: v.INSTAGRAM_APP_ID as string, appSecret: v.INSTAGRAM_APP_SECRET as string } }
+      : {}),
     port: v.SOCIAL_MCP_PORT,
     host: v.SOCIAL_MCP_HOST,
     pathToken: v.MCP_PATH_TOKEN,

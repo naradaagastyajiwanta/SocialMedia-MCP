@@ -28,7 +28,17 @@ describe("MCP tools", () => {
   it("exposes exactly the documented tools", async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(["create_draft", "list_accounts", "list_drafts", "publish_draft"]);
+    expect(names).toEqual([
+      "connect_account",
+      "create_draft",
+      "get_post_insights",
+      "get_profile_stats",
+      "list_accounts",
+      "list_comments",
+      "list_drafts",
+      "list_posts",
+      "publish_draft",
+    ]);
   });
 
   it("never returns a token", async () => {
@@ -65,6 +75,26 @@ describe("MCP tools", () => {
   it("rejects invalid input via the schema", async () => {
     const { client } = await connect();
     const r = await client.callTool({ name: "create_draft", arguments: { account_ids: [], caption: "x" } });
+    expect(r.isError).toBe(true);
+  });
+
+  it("reading from a platform without read support is a readable error, not a crash", async () => {
+    const { call, accountId } = await connect();
+    const r = await call("get_profile_stats", { account_id: accountId });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/^\[NOT_IMPLEMENTED\]/);
+  });
+
+  it("connect_account explains when the platform is not available", async () => {
+    const { call } = await connect();
+    const r = await call("connect_account", { platform: "instagram" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/not available/);
+  });
+
+  it("read tools validate their input", async () => {
+    const { client, accountId } = await connect();
+    const r = await client.callTool({ name: "list_posts", arguments: { account_id: accountId, limit: 500 } });
     expect(r.isError).toBe(true);
   });
 });

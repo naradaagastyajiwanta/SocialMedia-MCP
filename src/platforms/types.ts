@@ -1,4 +1,15 @@
-import type { Account, Draft, DraftContent, PublishResult } from "../domain/types.js";
+import type {
+  Account,
+  CommentItem,
+  ConnectedAccount,
+  Draft,
+  DraftContent,
+  Insight,
+  PostSummary,
+  ProfileStats,
+  PublishResult,
+  RefreshedToken,
+} from "../domain/types.js";
 
 export interface PublishInput {
   account: Account;
@@ -15,4 +26,26 @@ export interface PlatformAdapter {
   /** Returns human-readable problems (empty = fine). Runs at draft time, before anything is public. */
   validate(content: DraftContent): string[];
   publish(input: PublishInput): Promise<PublishResult>;
+  readonly read?: PlatformReader;
+  readonly auth?: PlatformAuth;
+}
+
+export interface ReadContext {
+  account: Account;
+  accessToken: string;
+}
+
+/** Optional capability: pull data from the platform. Missing = the platform cannot do it yet. */
+export interface PlatformReader {
+  getProfile(ctx: ReadContext): Promise<ProfileStats>;
+  listPosts(ctx: ReadContext, opts: { limit: number }): Promise<PostSummary[]>;
+  getPostInsights(ctx: ReadContext, postId: string): Promise<Insight[]>;
+  listComments(ctx: ReadContext, postId: string, opts: { limit: number }): Promise<CommentItem[]>;
+}
+
+/** Optional capability: connect an account through OAuth and keep its token fresh. */
+export interface PlatformAuth {
+  authorizeUrl(state: string): string;
+  completeAuthorization(code: string): Promise<ConnectedAccount>;
+  refresh(accessToken: string): Promise<RefreshedToken>;
 }

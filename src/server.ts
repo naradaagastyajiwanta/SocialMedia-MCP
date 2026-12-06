@@ -8,8 +8,16 @@ const server = createApp(ctx, config.pathToken).listen(config.port, config.host,
   ctx.logger.info("social-mcp listening", { host: config.host, port: config.port }),
 );
 
+// Long-lived tokens expire after ~60 days; refresh the ones nearing expiry a few times a day.
+const REFRESH_EVERY_MS = 6 * 3600 * 1000;
+const refreshTimer = setInterval(() => {
+  ctx.oauthService.refreshExpiring().catch((e: unknown) => ctx.logger.error("token refresh run failed", { error: e }));
+}, REFRESH_EVERY_MS);
+refreshTimer.unref();
+
 function shutdown(signal: string): void {
   ctx.logger.info("shutting down", { signal });
+  clearInterval(refreshTimer);
   server.close(() => {
     ctx.close();
     process.exit(0);

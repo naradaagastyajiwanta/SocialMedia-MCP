@@ -44,3 +44,49 @@ export interface Draft extends DraftContent {
   createdAt: number;
   updatedAt: number;
 }
+
+/** What a platform returns after a successful OAuth connection. */
+export interface ConnectedAccount {
+  externalId: string;
+  handle: string;
+  accessToken: string;
+  /** Unix seconds. */
+  expiresAt: number | null;
+  meta: Record<string, unknown>;
+}
+
+export interface RefreshedToken {
+  accessToken: string;
+  expiresAt: number | null;
+}
+
+export interface ProfileStats {
+  handle: string;
+  name?: string;
+  accountType?: string;
+  followers?: number;
+  following?: number;
+  mediaCount?: number;
+}
+
+export interface PostSummary {
+  id: string;
+  caption?: string;
+  mediaType: string;
+  permalink?: string;
+  postedAt?: string;
+  likes?: number;
+  comments?: number;
+}
+
+export interface Insight {
+  name: string;
+  value: number;
+}
+
+export interface CommentItem {
+  id: string;
+  text: string;
+  username?: string;
+  timestamp?: string;
+}
