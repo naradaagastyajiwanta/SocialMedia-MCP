@@ -10,7 +10,7 @@ Sumber: dokumentasi resmi YouTube Data API v3 dan Google OAuth 2.0 (Desember 202
 4. Channel dibaca lewat `channels?mine=true`; akun Google tanpa channel ditolak.
 5. Access token **tidak di-refresh di latar belakang** (`proactiveRefreshSeconds: 0`). `tokenService` me-refresh sesaat sebelum dipakai (sisa < 2 menit atau sudah lewat), satu refresh bersama untuk panggilan paralel. `invalid_grant` → `AUTH_EXPIRED` (hubungkan ulang).
 
-Scope: `youtube.upload` dan `youtube.readonly`.
+Scope: `youtube.upload`, `youtube.readonly` dan `youtube.force-ssl`. Yang terakhir **wajib untuk membaca komentar** (uji nyata: dengan `readonly` saja, `commentThreads.list` menjawab "insufficient authentication scopes") dan untuk menghapus video. Scope ini luas (bisa mengelola komentar dan video), tetapi server hanya memanggil baca komentar dan hapus video lewat `delete_post`.
 
 ## Cara membuat OAuth client (sekali, oleh pemilik akun)
 

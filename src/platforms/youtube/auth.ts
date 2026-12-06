@@ -3,10 +3,14 @@ import type { ConnectedAccount, RefreshedToken } from "../../domain/types.js";
 import type { PlatformAuth } from "../types.js";
 import type { YoutubeApi } from "./api.js";
 
-/** upload = publish videos; readonly = channel, videos, statistics and comments. Verify in the live test (docs/platforms/youtube.md). */
+/**
+ * upload = publish videos; readonly = channel, videos, statistics;
+ * force-ssl = needed by commentThreads.list (live test: readonly gives "insufficient scopes") and by videos.delete.
+ */
 export const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
+  "https://www.googleapis.com/auth/youtube.force-ssl",
 ];
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
