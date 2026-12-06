@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync } from "node:fs";
+import { relative } from "node:path";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,6 +85,30 @@ describe("upload and download over HTTP", () => {
   it("cannot read files by path tricks", async () => {
     for (const p of ["../.env", "..%2F.env", "%2e%2e/%2e%2e/etc/passwd", ".env"]) {
       expect((await fetch(`${base}/media/${p}`)).status).toBe(404);
+    }
+  });
+});
+
+describe("relative media folder (as configured in production: data/media)", () => {
+  it("still serves files, regardless of the working directory", async () => {
+    const relDir = relative(process.cwd(), mkdtempSync(join(tmpdir(), "social-mcp-rel-")));
+    expect(relDir.startsWith("/")).toBe(false);
+    const rctx = testContext([], { publicBaseUrl: "http://placeholder", mediaDir: relDir });
+    const server = createApp(rctx, "t".repeat(40)).listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const r = rctx.mediaService.requestUpload("v.mp4");
+      const up = await fetch(`${url}/upload/${r.uploadUrl.split("/upload/")[1]!}`, {
+        method: "PUT",
+        body: new Blob([MP4]),
+      });
+      expect(up.status).toBe(201);
+      const res = await fetch(`${url}/media/${r.publicUrl.split("/media/")[1]!}`);
+      expect(res.status).toBe(200);
+      expect(Buffer.from(await res.arrayBuffer())).toEqual(MP4);
+    } finally {
+      server.close();
     }
   });
 });
