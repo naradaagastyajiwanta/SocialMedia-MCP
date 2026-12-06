@@ -1,0 +1,82 @@
+import type { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import { AppError } from "../core/errors.js";
+import type { Draft, DraftContent, DraftStatus, MediaItem } from "../domain/types.js";
+import { nowSeconds } from "./db.js";
+
+export interface NewDraft extends DraftContent {
+  accountIds: string[];
+}
+
+export type DraftPatch = Partial<Pick<Draft, "status" | "results" | "scheduledAt" | "caption">>;
+
+type Row = Record<string, string | number | null | Uint8Array | bigint>;
+
+const toDraft = (r: Row): Draft => ({
+  id: String(r["id"]),
+  accountIds: JSON.parse(String(r["account_ids"])) as string[],
+  caption: String(r["caption"]),
+  media: JSON.parse(String(r["media"])) as MediaItem[],
+  options: JSON.parse(String(r["options"])) as Record<string, unknown>,
+  scheduledAt: r["scheduled_at"] === null ? null : Number(r["scheduled_at"]),
+  status: String(r["status"]) as DraftStatus,
+  results: JSON.parse(String(r["results"])) as Draft["results"],
+  createdAt: Number(r["created_at"]),
+  updatedAt: Number(r["updated_at"]),
+});
+
+export function createDraftsRepo(db: DatabaseSync) {
+  const find = (id: string): Draft | undefined => {
+    const r = db.prepare("SELECT * FROM drafts WHERE id = ?").get(id);
+    return r ? toDraft(r) : undefined;
+  };
+
+  return {
+    get: find,
+
+    create(d: NewDraft): Draft {
+      const id = randomUUID();
+      const t = nowSeconds();
+      db.prepare(
+        "INSERT INTO drafts (id, account_ids, caption, media, options, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+      ).run(id, JSON.stringify(d.accountIds), d.caption, JSON.stringify(d.media), JSON.stringify(d.options), t, t);
+      return find(id) as Draft;
+    },
+
+    list(status?: DraftStatus): Draft[] {
+      const rows = status
+        ? db.prepare("SELECT * FROM drafts WHERE status = ? ORDER BY created_at DESC").all(status)
+        : db.prepare("SELECT * FROM drafts ORDER BY created_at DESC LIMIT 100").all();
+      return rows.map(toDraft);
+    },
+
+    update(id: string, patch: DraftPatch): Draft {
+      const cur = find(id);
+      if (!cur) throw new AppError("NOT_FOUND", `Draft ${id} not found`);
+      const next = { ...cur, ...patch };
+      db.prepare("UPDATE drafts SET status=?, results=?, scheduled_at=?, caption=?, updated_at=? WHERE id=?").run(
+        next.status,
+        JSON.stringify(next.results),
+        next.scheduledAt,
+        next.caption,
+        nowSeconds(),
+        id,
+      );
+      return find(id) as Draft;
+    },
+
+    /**
+     * Atomically moves a draft to `publishing` unless it is already publishing or published.
+     * Returns false when another caller got there first, which is what prevents double posts.
+     */
+    claimForPublishing(id: string): boolean {
+      const res = db
+        .prepare(
+          "UPDATE drafts SET status='publishing', updated_at=? WHERE id=? AND status NOT IN ('publishing','published')",
+        )
+        .run(nowSeconds(), id);
+      return Number(res.changes) === 1;
+    },
+  };
+}
+export type DraftsRepo = ReturnType<typeof createDraftsRepo>;

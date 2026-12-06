@@ -1,8 +1,10 @@
 import type { PlatformAdapter } from "./types.js";
-import { instagram } from "./instagram.js";
-import { youtube } from "./youtube.js";
-import { linkedin } from "./linkedin.js";
+import { instagramAdapter } from "./instagram/index.js";
+import { linkedinAdapter } from "./linkedin/index.js";
+import { youtubeAdapter } from "./youtube/index.js";
 
-export const adapters: Record<string, PlatformAdapter> = Object.fromEntries(
-  [instagram, youtube, linkedin].map((a) => [a.platform, a]),
+export type AdapterMap = Readonly<Record<string, PlatformAdapter>>;
+
+export const defaultAdapters: AdapterMap = Object.fromEntries(
+  [instagramAdapter, youtubeAdapter, linkedinAdapter].map((a) => [a.platform, a]),
 );

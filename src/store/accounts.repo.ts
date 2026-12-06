@@ -1,0 +1,79 @@
+import type { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import type { Crypto } from "../core/crypto.js";
+import { AppError } from "../core/errors.js";
+import type { Account } from "../domain/types.js";
+import { nowSeconds } from "./db.js";
+
+export interface NewAccount {
+  platform: string;
+  handle: string;
+  externalId?: string;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  meta?: Record<string, unknown>;
+}
+
+type Row = Record<string, string | number | null | Uint8Array | bigint>;
+
+const toAccount = (r: Row): Account => ({
+  id: String(r["id"]),
+  platform: String(r["platform"]),
+  handle: String(r["handle"]),
+  externalId: r["external_id"] === null ? null : String(r["external_id"]),
+  expiresAt: r["expires_at"] === null ? null : Number(r["expires_at"]),
+  meta: JSON.parse(String(r["meta"])) as Record<string, unknown>,
+  createdAt: Number(r["created_at"]),
+});
+
+/** Tokens are encrypted at rest and only leave this repo through `getAccessToken`. */
+export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
+  return {
+    list(): Account[] {
+      return db.prepare("SELECT * FROM accounts ORDER BY platform, handle").all().map(toAccount);
+    },
+
+    get(id: string): Account | undefined {
+      const r = db.prepare("SELECT * FROM accounts WHERE id = ?").get(id);
+      return r ? toAccount(r) : undefined;
+    },
+
+    /** Upserts by (platform, externalId) so reconnecting an account refreshes its tokens instead of duplicating it. */
+    save(a: NewAccount): string {
+      const existing = a.externalId
+        ? db.prepare("SELECT id FROM accounts WHERE platform = ? AND external_id = ?").get(a.platform, a.externalId)
+        : undefined;
+      const id = existing ? String(existing["id"]) : randomUUID();
+      const access = crypto.encrypt(a.accessToken);
+      const refresh = a.refreshToken ? crypto.encrypt(a.refreshToken) : null;
+      if (existing) {
+        db.prepare(
+          "UPDATE accounts SET handle=?, access_token_enc=?, refresh_token_enc=?, expires_at=?, meta=? WHERE id=?",
+        ).run(a.handle, access, refresh, a.expiresAt ?? null, JSON.stringify(a.meta ?? {}), id);
+      } else {
+        db.prepare(
+          "INSERT INTO accounts (id, platform, handle, external_id, access_token_enc, refresh_token_enc, expires_at, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ).run(
+          id,
+          a.platform,
+          a.handle,
+          a.externalId ?? null,
+          access,
+          refresh,
+          a.expiresAt ?? null,
+          JSON.stringify(a.meta ?? {}),
+          nowSeconds(),
+        );
+      }
+      return id;
+    },
+
+    getAccessToken(id: string): string {
+      const r = db.prepare("SELECT access_token_enc FROM accounts WHERE id = ?").get(id);
+      if (!r) throw new AppError("NOT_FOUND", `Account ${id} not found`);
+      return crypto.decrypt(String(r["access_token_enc"]));
+    },
+  };
+}
+export type AccountsRepo = ReturnType<typeof createAccountsRepo>;

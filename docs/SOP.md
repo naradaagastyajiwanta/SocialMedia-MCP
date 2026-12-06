@@ -16,14 +16,20 @@ Dokumen ini adalah aturan kerja repo. Berlaku untuk manusia dan untuk Claude. Ka
 src/
   server.ts              # bootstrap HTTP saja, tanpa logika bisnis
   config.ts              # baca dan validasi env, satu-satunya tempat membaca process.env
+  context.ts             # satu-satunya tempat menyambung dependensi (DB, repo, service, adapter)
+  domain/
+    types.ts             # tipe bersama store/service/platform (Account, Draft, ...). Tanpa logika
   mcp/
     server.ts            # buildServer(): daftarkan semua tool
+    result.ts            # ok() dan guard(): ubah AppError jadi pesan tool yang terbaca
     tools/               # satu file per kelompok: accounts.ts, drafts.ts, publish.ts, insights.ts
   http/
-    auth.ts              # cek token path, rate limit
-    oauth.ts             # route callback OAuth per platform
+    app.ts               # createApp(): /healthz dan /mcp/:token (stateless)
+    auth.ts              # cek token path (constant-time)
+    oauth.ts             # (nanti) route callback OAuth per platform
   services/              # logika bisnis lintas platform
-    publish.service.ts   # draft -> adapter -> hasil + audit
+    draft.service.ts     # buat draft + validasi ke semua platform tujuan
+    publish.service.ts   # preview, klaim, publish per akun, hasil + audit
     scheduler.ts         # worker postingan terjadwal
     media.service.ts     # unggah media, URL publik sementara, validasi
     oauth.service.ts     # state, PKCE, penyimpanan token, refresh
@@ -34,7 +40,8 @@ src/
     youtube/
     linkedin/
   store/
-    db.ts                # koneksi + migrasi
+    db.ts                # openDb(): buka, aktifkan WAL, jalankan migrasi
+    migrate.ts           # penerap migrasi bernomor, tiap file satu transaksi
     migrations/          # 001_init.sql, 002_...sql (hanya maju, tidak diedit)
     accounts.repo.ts
     drafts.repo.ts
@@ -45,7 +52,11 @@ src/
     logger.ts            # log terstruktur, redaksi rahasia
     http-client.ts       # fetch + timeout + retry + batas ukuran
 test/
-  unit/                  # logika murni: crypto, mapper, validasi
+  helpers/               # testContext() (DB in-memory + adapter palsu), fakeAdapter()
+  unit/                  # logika murni: crypto, config, logger, http-client, migrate
+  store/                 # repo terhadap SQLite in-memory
+  services/              # logika bisnis dengan adapter palsu
+  integration/           # MCP lewat transport in-memory, dan app HTTP di port acak
   contract/              # adapter vs fixture respons API (tanpa jaringan)
   fixtures/<platform>/   # contoh respons API asli (tanpa data pribadi)
 docs/
@@ -54,7 +65,7 @@ docs/
   adr/NNNN-judul.md      # keputusan arsitektur
 ```
 
-Saat ini kode masih datar (`tools.ts`, `db.ts`). Pindahkan ke struktur di atas lewat tugas **R0** di roadmap, bukan sambil mengerjakan fitur.
+Struktur ini sudah berlaku sejak **R0**. Folder yang belum ada (mis. `oauth.ts`, `scheduler.ts`, `media.service.ts`) dibuat saat tugasnya dikerjakan, bukan lebih awal.
 
 ## 3. Aturan arsitektur
 
@@ -67,6 +78,7 @@ mcp/tools -> services -> platforms
 ```
 
 - **Tool tipis.** Tool hanya memvalidasi input (zod), memanggil satu service, dan memformat hasil. Dilarang ada logika platform atau SQL di dalam tool.
+- **`platforms/` tidak boleh mengimpor `store/` atau `services/`.** Tipe yang dipakai bersama ada di `domain/types.ts`. Adapter menerima token lewat parameter (`PublishInput.accessToken`), bukan mengambilnya sendiri.
 - **Adapter terisolasi.** Hanya folder `platforms/<nama>/` yang boleh tahu endpoint, field, dan keanehan platform itu. Kode di luarnya hanya melihat tipe dari `platforms/types.ts`.
 - **Repo = satu-satunya pintu ke SQLite.** SQL hanya ada di `store/`. Query selalu berparameter, tidak pernah digabung dengan string.
 - **Env hanya dibaca di `config.ts`.** Modul lain menerima konfigurasi lewat import dari `config`, bukan `process.env`.
@@ -75,26 +87,31 @@ mcp/tools -> services -> platforms
 ## 4. Konvensi kode
 
 **TypeScript**
+
 - `strict` selalu aktif. Dilarang `any` dan `as` tanpa komentar alasan. Data dari luar (respons API, input tool, env) berstatus `unknown` sampai divalidasi zod.
 - Import ESM memakai akhiran `.js` (aturan NodeNext). Gunakan `import type` untuk tipe.
 - Tanpa default export. Satu nama punya satu cara import.
 
 **Penamaan**
+
 - File `kebab-case.ts` untuk kelompok (`publish.service.ts`), folder platform memakai nama platform huruf kecil.
 - Fungsi memakai kata kerja (`publishDraft`), tipe memakai kata benda (`Draft`), boolean berawalan `is/has/can`.
 - Tool MCP memakai `snake_case` kata kerja_objek: `list_accounts`, `create_draft`.
 
 **Ukuran dan bentuk**
+
 - Fungsi idealnya ≤ 30 baris, file ≤ 200 baris. Kalau melewati, pecah menurut tanggung jawab, bukan menurut jumlah baris.
 - Parameter lebih dari tiga → pakai objek bernama.
 - Early return, hindari `if` bersarang lebih dari dua tingkat.
 - Tidak ada angka atau string ajaib. Beri nama konstanta, simpan di dekat pemakainya.
 
 **Komentar**
+
 - Komentar menjelaskan **kenapa**, bukan **apa**. Keanehan API platform wajib dikomentari dengan tautan ke dokumentasinya.
 - Tidak ada kode yang dikomentari dan tidak ada `TODO` tanpa nomor isu.
 
 **Dependensi**
+
 - Tambah paket hanya bila menghemat banyak kode atau menyangkut keamanan. Catat alasannya di PR. Pakai `fetch` bawaan Node dan `node:sqlite` bawaan sebelum mencari paket.
 
 ## 5. Penanganan error dan logging
@@ -107,16 +124,16 @@ mcp/tools -> services -> platforms
 
 ## 6. Keamanan (wajib)
 
-| Aturan | Cara |
-|---|---|
-| Token tidak pernah keluar | Tidak ada tool yang mengembalikan token. Tersimpan terenkripsi AES-256-GCM. Tidak masuk log. |
-| Rahasia tidak masuk git | `.env`, `*.db`, `media/` ada di `.gitignore`. Cek `git diff --cached` sebelum commit. |
+| Aturan                       | Cara                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Token tidak pernah keluar    | Tidak ada tool yang mengembalikan token. Tersimpan terenkripsi AES-256-GCM. Tidak masuk log.                      |
+| Rahasia tidak masuk git      | `.env`, `*.db`, `media/` ada di `.gitignore`. Cek `git diff --cached` sebelum commit.                             |
 | Aksi publik butuh konfirmasi | `publish_draft` dua langkah (`confirm=false` lalu `true`). Hal yang sama untuk `delete_post` dan `reply_comment`. |
-| Semua aksi tulis dicatat | Tulis ke `audit_log`: kapan, apa, akun mana, hasil. Tanpa isi rahasia. |
-| URL media divalidasi | Hanya `https`, tolak alamat privat/loopback (cegah SSRF), batasi tipe dan ukuran. |
-| OAuth aman | Parameter `state` acak sekali pakai, PKCE bila didukung, scope seminimal mungkin. |
-| Akses minimum | Token GitHub per repo, scope platform secukupnya, pisahkan app development dan production. |
-| Rahasia bocor = cabut | Token yang tampil di chat, log, atau commit dianggap bocor dan segera dicabut. |
+| Semua aksi tulis dicatat     | Tulis ke `audit_log`: kapan, apa, akun mana, hasil. Tanpa isi rahasia.                                            |
+| URL media divalidasi         | Hanya `https`, tolak alamat privat/loopback (cegah SSRF), batasi tipe dan ukuran.                                 |
+| OAuth aman                   | Parameter `state` acak sekali pakai, PKCE bila didukung, scope seminimal mungkin.                                 |
+| Akses minimum                | Token GitHub per repo, scope platform secukupnya, pisahkan app development dan production.                        |
+| Rahasia bocor = cabut        | Token yang tampil di chat, log, atau commit dianggap bocor dan segera dicabut.                                    |
 
 ## 7. Pengujian
 
@@ -166,7 +183,7 @@ Tipe: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`, `ci`. Badan co
 5. **Tulis test** untuk perilaku yang diinginkan, jalankan, pastikan gagal.
 6. **Implementasi** sampai test lolos. Commit kecil dan sering.
 7. **Rapikan.** Hapus kode mati, periksa ukuran fungsi dan nama, pastikan tidak ada `any` atau log berisi rahasia.
-8. **Cek penuh:** `npm run check` (typecheck + test + build).
+8. **Cek penuh:** `npm run check` (typecheck + lint + format + test + build). CI menjalankan perintah yang sama.
 9. **Uji nyata** bila menyentuh platform: jalankan di akun uji dan catat hasilnya di PR.
 10. **PR**, tinjau diff sendiri dulu, lalu squash merge.
 11. **Perbarui dokumen** yang terdampak (README, `docs/platforms`, SOP).
@@ -187,6 +204,7 @@ Sebuah tugas selesai bila **semua** ini benar:
 ## 11. Resep
 
 ### Menambah platform baru
+
 1. Tulis `docs/platforms/<nama>.md`: scope, kuota, syarat review, jenis media, batas caption.
 2. Buat `src/platforms/<nama>/` dengan `api.ts`, `schemas.ts`, `mapper.ts`, `index.ts` (implementasi `PlatformAdapter`).
 3. Daftarkan di `registry.ts`.
@@ -195,6 +213,7 @@ Sebuah tugas selesai bila **semua** ini benar:
 6. Uji di akun uji, lalu PR.
 
 ### Menambah tool MCP baru
+
 1. Tentukan: baca atau tulis. Tool tulis wajib punya `confirm` dan masuk audit.
 2. Skema zod untuk input, beri `description` yang jelas untuk model.
 3. Beri anotasi (`readOnlyHint` / `destructiveHint`).
@@ -202,6 +221,7 @@ Sebuah tugas selesai bila **semua** ini benar:
 5. Tambah test dan daftarkan di `mcp/server.ts`.
 
 ### Mengubah skema database
+
 1. Tambah file migrasi baru bernomor di `store/migrations/`. File lama tidak pernah diedit.
 2. Migrasi harus aman dijalankan pada data yang sudah ada.
 3. Cadangkan DB sebelum menerapkan di server.
@@ -219,29 +239,36 @@ Sebuah tugas selesai bila **semua** ini benar:
 
 Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 
-**R0 — Pondasi kode (1 PR)**
+**R0 — Pondasi kode (1 PR) — SELESAI**
+
 - Pindah ke struktur folder bagian 2, pecah `tools.ts` dan `db.ts`, tambah `core/errors`, `core/logger`, `core/http-client`.
 - Sistem migrasi SQL bernomor menggantikan `CREATE TABLE IF NOT EXISTS`.
 - Skrip `typecheck`, `test`, `check`. Konfigurasi lint dan format. CI GitHub Actions menjalankan `check` pada tiap PR.
 - KP: perilaku 4 tool yang ada tidak berubah, test lama lolos, CI hijau.
+- Catatan hasil: dua celah posting ganda ikut ditutup. `publish_draft` ulang setelah gagal sebagian melewati akun yang sudah berhasil, dan klaim status `publishing` bersifat atomik sehingga dua panggilan bersamaan tidak bisa sama-sama jalan.
 
 **R1 — Deploy kerangka**
+
 - PM2 + nginx + Cloudflare + domain, `/healthz`, rotasi token path, cadangan DB.
 - KP: Claude bisa memanggil `list_accounts` lewat HTTPS dari claude.ai.
 
 **I1 — Instagram: hubungkan akun**
+
 - Alur OAuth Meta (state, token jangka panjang, refresh terjadwal), simpan akun Instagram Business.
 - KP: `list_accounts` menampilkan akun IG dengan tanggal kedaluwarsa. Token kedaluwarsa menghasilkan pesan "hubungkan ulang".
 
 **I2 — Instagram: baca data**
+
 - `get_profile_stats`, `list_posts`, `get_post_insights`, `list_comments`.
 - KP: angka cocok dengan aplikasi Instagram pada akun uji. Rate limit ditangani dengan pesan jelas.
 
 **I3 — Instagram: posting**
+
 - Foto tunggal, carousel, lalu Reels, lewat alur container-lalu-publish. `media.service` menyediakan URL publik sementara. Validasi rasio, ukuran, dan panjang caption saat `create_draft`.
 - KP: satu posting nyata ke akun uji lewat `publish_draft` dengan konfirmasi. Tidak ada posting ganda saat dipanggil ulang.
 
 **S1 — Penjadwalan**
+
 - `schedule_post`, `cancel_scheduled`, `list_scheduled`, worker PM2 terpisah, status `publishing` dengan penguncian agar tidak diproses dua kali.
 - KP: posting terjadwal terbit sekali pada waktunya, bertahan saat server restart.
 
