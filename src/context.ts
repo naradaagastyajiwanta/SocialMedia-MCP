@@ -2,6 +2,7 @@ import type { Config } from "./config.js";
 import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
+import { createMediaService } from "./services/media.service.js";
 import { createDeleteService } from "./services/delete.service.js";
 import { createDraftService } from "./services/draft.service.js";
 import { createOAuthService } from "./services/oauth.service.js";
@@ -13,10 +14,12 @@ import { createAuditRepo } from "./store/audit.repo.js";
 import { openDb } from "./store/db.js";
 import { createDraftsRepo } from "./store/drafts.repo.js";
 import { createOAuthStatesRepo } from "./store/oauth-states.repo.js";
+import { createUploadsRepo } from "./store/uploads.repo.js";
 
 /** The single place where dependencies are wired together. Tests build their own with fakes. */
 export function createContext(
-  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin">,
+  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin"> &
+    Partial<Pick<Config, "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds">>,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {
   const logger = overrides.logger ?? createLogger();
@@ -27,6 +30,15 @@ export function createContext(
   const drafts = createDraftsRepo(db);
   const audit = createAuditRepo(db);
   const states = createOAuthStatesRepo(db);
+  const uploads = createUploadsRepo(db);
+  const mediaService = createMediaService({
+    uploads,
+    audit,
+    dir: config.mediaDir ?? "data/media",
+    maxBytes: config.mediaMaxBytes ?? 300 * 1048576,
+    retentionSeconds: config.mediaKeepSeconds ?? 24 * 3600,
+    ...(config.publicBaseUrl && { publicBaseUrl: config.publicBaseUrl }),
+  });
   const tokens = createTokenService({ accounts, adapters, audit, logger });
   return {
     logger,
@@ -34,6 +46,7 @@ export function createContext(
     drafts,
     audit,
     tokens,
+    mediaService,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
     publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens }),
     deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens }),

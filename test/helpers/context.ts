@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createContext } from "../../src/context.js";
 import type { Logger } from "../../src/core/logger.js";
 import type { PlatformAdapter } from "../../src/platforms/types.js";
@@ -8,9 +11,12 @@ export const silentLogger: Logger = { info: () => undefined, warn: () => undefin
 export const newKey = (): string => randomBytes(32).toString("base64");
 
 /** In-memory app with fake adapters. Never touches the network or a real account. */
-export function testContext(adapters: PlatformAdapter[] = []) {
+export function testContext(
+  adapters: PlatformAdapter[] = [],
+  extra: Partial<Parameters<typeof createContext>[0]> = {},
+) {
   return createContext(
-    { dbPath: ":memory:", encKey: newKey() },
+    { dbPath: ":memory:", encKey: newKey(), mediaDir: mkdtempSync(join(tmpdir(), "social-mcp-test-")), ...extra },
     { adapters: Object.fromEntries(adapters.map((a) => [a.platform, a])), logger: silentLogger },
   );
 }

@@ -15,9 +15,17 @@ const refreshTimer = setInterval(() => {
 }, REFRESH_EVERY_MS);
 refreshTimer.unref();
 
+// Remove expired uploaded media (also once at startup, so files left by a crash are cleaned).
+const purge = () =>
+  ctx.mediaService.purge().catch((e: unknown) => ctx.logger.error("media purge failed", { error: e }));
+void purge();
+const purgeTimer = setInterval(() => void purge(), 10 * 60 * 1000);
+purgeTimer.unref();
+
 function shutdown(signal: string): void {
   ctx.logger.info("shutting down", { signal });
   clearInterval(refreshTimer);
+  clearInterval(purgeTimer);
   server.close(() => {
     ctx.close();
     process.exit(0);

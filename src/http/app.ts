@@ -32,6 +32,48 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
     }
   });
 
+  // One-time upload link (from the request_upload tool). The token in the path is the credential: never logged, single use.
+  app.put("/upload/:token", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const declared = Number(req.headers["content-length"]);
+    try {
+      const done = await ctx.mediaService.receive(
+        String(req.params["token"]),
+        req,
+        Number.isFinite(declared) ? declared : undefined,
+      );
+      res
+        .status(201)
+        .json({ ok: true, size: done.size, note: "Use the publicUrl from request_upload in create_draft." });
+    } catch (e) {
+      const err = toAppError(e);
+      if (err.code === "INTERNAL") ctx.logger.error("upload failed", { error: e });
+      const status = err.code === "NOT_FOUND" ? 404 : err.code === "INVALID_INPUT" ? 400 : 500;
+      if (!req.complete) res.set("Connection", "close"); // the body was not fully read
+      res.status(status).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Public, unguessable names. Platforms (Instagram) download from here. Range requests are supported.
+  app.get("/media/:name", (req, res) => {
+    const file = ctx.mediaService.locate(String(req.params["name"]));
+    if (!file) return void res.status(404).send("Not found");
+    res.sendFile(
+      file.path,
+      {
+        dotfiles: "deny",
+        headers: {
+          "Content-Type": file.contentType,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=300",
+        },
+      },
+      (err) => {
+        if (err && !res.headersSent) res.status(404).send("Not found");
+      },
+    );
+  });
+
   // OAuth redirect target. Protected by the one-time `state`, not by the path token. The URL carries a code, so keep it private.
   app.get("/oauth/:platform/callback", async (req, res) => {
     res.set({

@@ -39,6 +39,7 @@ describe("MCP tools", () => {
       "list_drafts",
       "list_posts",
       "publish_draft",
+      "request_upload",
     ]);
   });
 

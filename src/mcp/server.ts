@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppContext } from "../context.js";
 import { registerAccountTools } from "./tools/accounts.js";
 import { registerDraftTools } from "./tools/drafts.js";
+import { registerMediaTools } from "./tools/media.js";
 import { registerInsightTools } from "./tools/insights.js";
 import { registerPublishTools } from "./tools/publish.js";
 
@@ -11,5 +12,6 @@ export function buildServer(ctx: AppContext): McpServer {
   registerDraftTools(server, ctx);
   registerInsightTools(server, ctx);
   registerPublishTools(server, ctx);
+  registerMediaTools(server, ctx);
   return server;
 }
