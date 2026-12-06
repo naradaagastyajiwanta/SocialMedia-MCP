@@ -1,0 +1,13 @@
+{
+  "value": {
+    "mediaArtifact": "urn:li:digitalmediaMediaArtifact:(urn:li:digitalmediaAsset:C5605AQ,urn:li:digitalmediaMediaArtifactClass:uploadedVideo)",
+    "uploadMechanism": {
+      "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {
+        "uploadUrl": "https://www.linkedin.com/dms-uploads/C5605AQ/uploadedVideo/0?ca=vector_feedshare&cn=uploads_secure",
+        "headers": { "media-type-family": "VIDEO" }
+      }
+    },
+    "asset": "urn:li:digitalmediaAsset:C5605AQ",
+    "assetRealTimeTopic": "urn:li-realtime:digitalmediaAssetUpdatesTopic:urn:li:digitalmediaAsset:C5605AQ"
+  }
+}

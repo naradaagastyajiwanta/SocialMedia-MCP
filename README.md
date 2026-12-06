@@ -35,14 +35,14 @@ A self-hosted [Model Context Protocol](https://modelcontextprotocol.io) server t
 
 All three platforms were tested end to end against real accounts. Status of each capability:
 
-| Capability              | Instagram                      | YouTube          | LinkedIn (profile)        |
-| ----------------------- | ------------------------------ | ---------------- | ------------------------- |
-| Connect (OAuth)         | ✅                             | ✅               | ✅                        |
-| Profile, posts, metrics | ✅                             | ✅               | ❌ not offered by the API |
-| Comments                | ✅                             | ✅               | ❌                        |
-| Publish                 | ✅ image · ⚠️ carousel, Reels  | ✅ video         | ✅ text · ⚠️ images       |
-| Delete                  | ❌ not offered by the API      | ✅               | ✅                        |
-| Token lifetime          | 60 days, renewed automatically | refreshed on use | 60 days, reconnect after  |
+| Capability              | Instagram                      | YouTube          | LinkedIn (profile)         |
+| ----------------------- | ------------------------------ | ---------------- | -------------------------- |
+| Connect (OAuth)         | ✅                             | ✅               | ✅                         |
+| Profile, posts, metrics | ✅                             | ✅               | ❌ not offered by the API  |
+| Comments                | ✅                             | ✅               | ❌                         |
+| Publish                 | ✅ image · ⚠️ carousel, Reels  | ✅ video         | ✅ text · ⚠️ images, video |
+| Delete                  | ❌ not offered by the API      | ✅               | ✅                         |
+| Token lifetime          | 60 days, renewed automatically | refreshed on use | 60 days, reconnect after   |
 
 ✅ verified live · ⚠️ implemented and covered by tests, not yet verified live. Per-platform notes, limits and findings: [`docs/platforms/`](docs/platforms/).
 
