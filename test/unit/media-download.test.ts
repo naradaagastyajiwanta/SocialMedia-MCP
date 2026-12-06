@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { downloadMedia, isPublicIp, type DownloadOptions } from "../../src/core/media-download.js";
+import { createSafeLookup, downloadMedia, isPublicIp, type DownloadOptions } from "../../src/core/media-download.js";
 
 type Get = NonNullable<DownloadOptions["get"]>;
 const reply =
@@ -128,5 +128,45 @@ describe("downloadMedia: transfer", () => {
         get: reply(302, { location: "https://cdn.example.com/a" }),
       }),
     ).rejects.toMatchObject({ message: expect.stringContaining("too many") });
+  });
+});
+
+describe("createSafeLookup", () => {
+  const resolving = (...addresses: string[]) =>
+    createSafeLookup((_h, cb) =>
+      cb(
+        null,
+        addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 })),
+      ),
+    );
+  const run = (lookup: ReturnType<typeof createSafeLookup>, options: { all?: boolean }) =>
+    new Promise<{ err: Error | null; address: unknown; family: number | undefined }>((resolve) =>
+      lookup("cdn.example.com", options, (err, address, family) => resolve({ err, address, family })),
+    );
+
+  it("answers with a list when Node asks for all addresses (the default on Node 20+)", async () => {
+    const r = await run(resolving("8.8.8.8", "2606:4700:4700::1111"), { all: true });
+    expect(r.err).toBeNull();
+    expect(r.address).toEqual([
+      { address: "8.8.8.8", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 },
+    ]);
+  });
+
+  it("answers with one address otherwise", async () => {
+    expect(await run(resolving("8.8.8.8"), {})).toMatchObject({ err: null, address: "8.8.8.8", family: 4 });
+  });
+
+  it("refuses when ANY resolved address is internal, in both modes", async () => {
+    for (const all of [true, false]) {
+      const r = await run(resolving("8.8.8.8", "169.254.169.254"), { all });
+      expect(r.err).toMatchObject({ code: "INVALID_INPUT", message: expect.stringMatching(/non-public/) });
+    }
+  });
+
+  it("refuses an empty answer and passes resolver errors through", async () => {
+    expect((await run(resolving(), { all: true })).err).toMatchObject({ code: "INVALID_INPUT" });
+    const failing = createSafeLookup((_h, cb) => cb(new Error("ENOTFOUND"), []));
+    expect((await run(failing, {})).err).toMatchObject({ message: "ENOTFOUND" });
   });
 });
