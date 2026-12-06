@@ -3,22 +3,24 @@ import { downloadMedia } from "../../core/media-download.js";
 import type { PlatformAdapter } from "../types.js";
 import { createLinkedinApi } from "./api.js";
 import { createLinkedinAuth, type LinkedinAuthConfig } from "./auth.js";
-import { publishToLinkedin, removeFromLinkedin, type Download } from "./publish.js";
+import { DEFAULT_TUNING, publishToLinkedin, removeFromLinkedin, type Download, type PublishTuning } from "./publish.js";
 import { validateLinkedin } from "./validate.js";
 
 export interface LinkedinAdapterOptions extends LinkedinAuthConfig {
   fetch?: typeof fetch;
   download?: Download;
+  tuning?: Partial<PublishTuning>;
 }
 
 /** Personal profiles via "Share on LinkedIn". No `read`: member analytics need LinkedIn partner approval. */
 export function createLinkedinAdapter(opts: LinkedinAdapterOptions): PlatformAdapter {
   const api = createLinkedinApi(opts.fetch ? { fetch: opts.fetch } : {});
   const download = opts.download ?? downloadMedia;
+  const tuning = { ...DEFAULT_TUNING, ...opts.tuning };
   return {
     platform: "linkedin",
     validate: validateLinkedin,
-    publish: ({ account, draft, accessToken }) => publishToLinkedin(api, accessToken, account, draft, download),
+    publish: ({ account, draft, accessToken }) => publishToLinkedin(api, accessToken, account, draft, download, tuning),
     remove: ({ postId, accessToken }) => removeFromLinkedin(api, accessToken, postId),
     auth: createLinkedinAuth(api, opts),
   };

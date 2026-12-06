@@ -6,7 +6,7 @@ Sumber: dokumentasi resmi LinkedIn "Share on LinkedIn", OAuth 3-legged, UGC Post
 
 - **Profil pribadi saja**, produk _Share on LinkedIn_ (`w_member_social`). Posting ke **Company Page** butuh produk _Community Management_ dengan persetujuan LinkedIn: belum dibuat.
 - **Tidak ada pembacaan** (profil/post/insight/komentar): data analytics anggota butuh program partner LinkedIn. Adapter sengaja tanpa `read`; tool baca menjawab "tidak didukung" untuk akun LinkedIn.
-- Teks dan gambar (maks 9, 10 MB per gambar). **Video belum didukung** (validasi menolaknya dengan pesan jelas).
+- Teks, gambar (maks 9, 10 MB per gambar) atau **satu video** (maks 200 MB, unggah satu permintaan). Video tidak bisa dicampur dengan gambar. Video di atas 200 MB butuh unggah multipart: belum dibuat.
 
 ## Alur OAuth (diimplementasikan)
 
@@ -26,6 +26,7 @@ Sumber: dokumentasi resmi LinkedIn "Share on LinkedIn", OAuth 3-legged, UGC Post
 - Teks: `POST /v2/ugcPosts` (`shareMediaCategory: NONE`). Gambar: per gambar `POST /v2/assets?action=registerUpload` → `PUT` byte ke `uploadUrl` → `shareMediaCategory: IMAGE` dengan URN asset. Header `X-Restli-Protocol-Version: 2.0.0`.
 - ID posting dari header respons **`x-restli-id`** (bukan body). Tanpa header itu: error jelas "cek profil sebelum mengulang".
 - Visibilitas `options.visibility`: `public` (default) atau `connections`.
+- Video: `registerUpload` dengan recipe `feedshare-video` → `PUT` byte (header dari respons ikut dikirim) → cek `GET /v2/assets/{id}` tiap 5 detik sampai semua recipe `AVAILABLE` (maks sekitar 3 menit; `CLIENT_ERROR`/`SERVER_ERROR` menghentikan) → `ugcPosts` dengan `shareMediaCategory: VIDEO`. Kalau belum siap dalam batas itu, **tidak ada yang diposting** dan pesannya meminta mencoba lagi.
 - Seluruh gambar diunggah **sebelum** posting dibuat; gagal di tengah tidak menghasilkan posting. `POST /ugcPosts` **tidak pernah di-retry**; putus koneksi saat itu dilaporkan "tidak pasti, cek profil".
 - LinkedIn menolak konten duplikat (422); pesannya diteruskan apa adanya.
 
@@ -40,6 +41,7 @@ Terbukti dengan akun nyata:
 
 Belum diuji nyata:
 
+- [ ] Posting video (alur di atas dibangun dari dokumentasi resmi Vector Assets API; belum diuji dengan akun nyata)
 - [ ] Posting dengan gambar (`assets?action=registerUpload` lalu `PUT`). Downloader media sudah terbukti pada YouTube.
 - [ ] Perilaku untuk Company Page (di luar cakupan).
 

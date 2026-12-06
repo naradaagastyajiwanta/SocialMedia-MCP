@@ -17,10 +17,16 @@ export const registerUpload = z.object({
   value: z.object({
     asset: z.string(),
     uploadMechanism: z.object({
-      "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": z.object({ uploadUrl: z.string() }),
+      "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": z.object({
+        uploadUrl: z.string(),
+        headers: z.record(z.string(), z.string()).optional(),
+      }),
     }),
   }),
 });
+
+/** GET /assets/{id}: processing state of an uploaded asset (video needs AVAILABLE before it can be posted). */
+export const assetStatus = z.object({ recipes: z.array(z.object({ status: z.string() })) });
 
 /** API errors: { status, serviceErrorCode, code, message }. OAuth errors: { error, error_description }. */
 export const apiError = z.object({ status: z.number().optional(), message: z.string().optional() });

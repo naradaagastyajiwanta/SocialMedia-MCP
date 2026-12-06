@@ -99,10 +99,10 @@ export function createLinkedinApi(opts: LinkedinApiOptions = {}) {
       return parse(schema.userinfo, await httpJson(`${API}/userinfo`, { ...base, headers: restli(token) }), "userinfo");
     },
 
-    async registerImageUpload(token: string, ownerUrn: string) {
+    async registerUpload(token: string, ownerUrn: string, kind: "image" | "video") {
       const body = {
         registerUploadRequest: {
-          recipes: ["urn:li:digitalmediaRecipe:feedshare-image"],
+          recipes: [`urn:li:digitalmediaRecipe:feedshare-${kind}`],
           owner: ownerUrn,
           serviceRelationships: [{ relationshipType: "OWNER", identifier: "urn:li:userGeneratedContent" }],
         },
@@ -114,20 +114,32 @@ export function createLinkedinApi(opts: LinkedinApiOptions = {}) {
         headers: { ...restli(token), "content-type": "application/json" },
       });
       const { value } = parse(schema.registerUpload, raw, "register upload");
-      return {
-        asset: value.asset,
-        uploadUrl: value.uploadMechanism["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"].uploadUrl,
-      };
+      const mechanism = value.uploadMechanism["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"];
+      return { asset: value.asset, uploadUrl: mechanism.uploadUrl, uploadHeaders: mechanism.headers ?? {} };
     },
 
-    async uploadBinary(token: string, uploadUrl: string, blob: Blob) {
+    /** Single-request upload (LinkedIn allows this below 200 MB). Headers from registerUpload are passed through. */
+    async uploadBinary(
+      token: string,
+      uploadUrl: string,
+      blob: Blob,
+      extra: { headers?: Record<string, string>; timeoutMs?: number } = {},
+    ) {
       await httpRequest(uploadUrl, {
         ...base,
         method: "PUT",
         body: blob,
-        headers: { authorization: `Bearer ${token}` },
-        timeoutMs: 120_000,
+        headers: { ...extra.headers, authorization: `Bearer ${token}` },
+        timeoutMs: extra.timeoutMs ?? 120_000,
       });
+    },
+
+    /** Processing status of an uploaded asset: the recipe statuses ("AVAILABLE", "PROCESSING", "CLIENT_ERROR", ...). */
+    async assetStatuses(token: string, assetUrn: string): Promise<string[]> {
+      const id = assetUrn.replace(/^urn:li:digitalmediaAsset:/, "");
+      if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new AppError("INVALID_INPUT", "Unexpected LinkedIn asset id");
+      const raw = await httpJson(`${API}/assets/${id}`, { ...base, headers: restli(token) });
+      return parse(schema.assetStatus, raw, "asset status").recipes.map((r) => r.status);
     },
 
     /** Deletes a post. LinkedIn answers 204 with no body. */

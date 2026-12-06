@@ -113,14 +113,17 @@ describe("linkedin validation", () => {
     expect(validateLinkedin(draft({ caption: "x".repeat(3000) }))).toEqual([]);
     expect(validateLinkedin(draft({ caption: "x".repeat(3001) }))).toContainEqual(expect.stringContaining("3001"));
   });
-  it("limits images to 9 and refuses video", () => {
+  it("limits images to 9", () => {
     expect(validateLinkedin(draft({ media: Array.from({ length: 9 }, (_, i) => img(i)) }))).toEqual([]);
     expect(validateLinkedin(draft({ media: Array.from({ length: 10 }, (_, i) => img(i)) }))).toContainEqual(
       expect.stringContaining("at most 9"),
     );
-    expect(validateLinkedin(draft({ media: [{ url: "https://x/v.mp4", type: "video" }] }))).toContainEqual(
-      expect.stringContaining("video"),
-    );
+  });
+  it("accepts one video, refuses two, and refuses a video mixed with images", () => {
+    const video = { url: "https://x/v.mp4", type: "video" as const };
+    expect(validateLinkedin(draft({ media: [video] }))).toEqual([]);
+    expect(validateLinkedin(draft({ media: [video, video] }))).toContainEqual(expect.stringContaining("only 1 video"));
+    expect(validateLinkedin(draft({ media: [video, img()] }))).toContainEqual(expect.stringContaining("mix"));
   });
   it("needs https URLs and a known visibility", () => {
     expect(validateLinkedin(draft({ media: [{ url: "http://x/a.jpg", type: "image" }] }))).toContainEqual(
@@ -129,6 +132,119 @@ describe("linkedin validation", () => {
     expect(validateLinkedin(draft({ options: { visibility: "world" } }))).toContainEqual(
       expect.stringContaining("visibility"),
     );
+  });
+});
+
+const video: FetchedMedia = { blob: new Blob(["vid"], { type: "video/mp4" }), size: 3, contentType: "video/mp4" };
+const videoItem = { url: "https://cdn.example.com/v.mp4", type: "video" as const };
+const status = (...s: string[]) => ({
+  body: { recipes: s.map((x) => ({ recipe: "urn:li:digitalmediaRecipe:feedshare-video", status: x })) },
+});
+const videoRoutes = {
+  "POST /v2/assets": { body: fixture("linkedin", "register-upload-video") },
+  "PUT /dms-uploads/C5605AQ/uploadedVideo/0": { status: 201 },
+  "GET /v2/assets/C5605AQ": status("AVAILABLE"),
+  ...postOk,
+};
+const fastTuning = { sleep: () => Promise.resolve(), pollIntervalMs: 0, pollMaxAttempts: 3 };
+function setupVideo(routes: Parameters<typeof fakeFetch>[0], dl = vi.fn(() => Promise.resolve(video))) {
+  const f = fakeFetch(routes);
+  const adapter = createLinkedinAdapter({ ...cfg, fetch: f.fetch, download: dl, tuning: fastTuning });
+  return { f, adapter, download: dl };
+}
+
+describe("linkedin video publish", () => {
+  it("registers, uploads, waits for AVAILABLE, then posts as VIDEO", async () => {
+    const { f, adapter, download } = setupVideo({
+      ...videoRoutes,
+      "GET /v2/assets/C5605AQ": [status("PROCESSING"), status("AVAILABLE")],
+    });
+    const r = await publish(adapter, draft({ media: [videoItem] }));
+    expect(r).toMatchObject({ ok: true, postId: POST_URN });
+    expect(download).toHaveBeenCalledWith(videoItem.url, { maxBytes: 200 * 1024 * 1024 });
+    expect(f.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /v2/assets",
+      "PUT /dms-uploads/C5605AQ/uploadedVideo/0",
+      "GET /v2/assets/C5605AQ",
+      "GET /v2/assets/C5605AQ",
+      "POST /v2/ugcPosts",
+    ]);
+    expect(JSON.stringify(f.calls[0]!.json)).toContain("urn:li:digitalmediaRecipe:feedshare-video");
+    expect(f.calls[1]!.headers.get("media-type-family")).toBe("VIDEO");
+    expect(f.calls[1]!.headers.get("authorization")).toBe("Bearer TOKEN");
+    expect(f.calls[1]!.blobSize).toBe(3);
+    const post = JSON.stringify(f.calls[4]!.json);
+    expect(post).toContain('"shareMediaCategory":"VIDEO"');
+    expect(post).toContain("urn:li:digitalmediaAsset:C5605AQ");
+  });
+
+  it("creates NO post when LinkedIn reports a processing error", async () => {
+    const { f, adapter } = setupVideo({ ...videoRoutes, "GET /v2/assets/C5605AQ": status("CLIENT_ERROR") });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toMatchObject({
+      code: "PLATFORM_REJECTED",
+      message: expect.stringContaining("CLIENT_ERROR"),
+    });
+    expect(f.calls.some((c) => c.path.endsWith("/ugcPosts"))).toBe(false);
+  });
+
+  it("creates NO post and says so when processing takes too long", async () => {
+    const { f, adapter } = setupVideo({ ...videoRoutes, "GET /v2/assets/C5605AQ": status("PROCESSING") });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toMatchObject({
+      message: expect.stringContaining("Nothing was published"),
+    });
+    expect(f.count("GET /v2/assets/C5605AQ")).toBe(3);
+    expect(f.calls.some((c) => c.path.endsWith("/ugcPosts"))).toBe(false);
+  });
+
+  it("creates NO post when the video upload fails", async () => {
+    const { f, adapter } = setupVideo({
+      ...videoRoutes,
+      "PUT /dms-uploads/C5605AQ/uploadedVideo/0": { status: 500, body: { message: "boom" } },
+    });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toBeInstanceOf(AppError);
+    expect(f.calls.some((c) => c.path.endsWith("/ugcPosts"))).toBe(false);
+  });
+
+  it("refuses a URL that is not a video, before contacting LinkedIn", async () => {
+    const { f, adapter } = setupVideo(
+      videoRoutes,
+      vi.fn(() => Promise.resolve(image)),
+    );
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("waits between checks, but not after the last one", async () => {
+    const sleep = vi.fn(() => Promise.resolve());
+    const f = fakeFetch({ ...videoRoutes, "GET /v2/assets/C5605AQ": status("PROCESSING") });
+    const adapter = createLinkedinAdapter({
+      ...cfg,
+      fetch: f.fetch,
+      download: vi.fn(() => Promise.resolve(video)),
+      tuning: { sleep, pollIntervalMs: 7, pollMaxAttempts: 3 },
+    });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toBeInstanceOf(AppError);
+    expect(sleep.mock.calls).toEqual([[7], [7]]);
+  });
+
+  it("never puts an unexpected asset id into a request path", async () => {
+    const hostile = {
+      value: {
+        ...(fixture("linkedin", "register-upload-video") as { value: object }).value,
+        asset: "urn:li:digitalmediaAsset:../../me",
+      },
+    };
+    const { f, adapter } = setupVideo({ ...videoRoutes, "POST /v2/assets": { body: hostile } });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(f.calls.some((c) => c.method === "GET")).toBe(false);
+    expect(f.calls.some((c) => c.path.endsWith("/ugcPosts"))).toBe(false);
+  });
+
+  it("treats an empty status list as not ready yet", async () => {
+    const { adapter } = setupVideo({ ...videoRoutes, "GET /v2/assets/C5605AQ": { body: { recipes: [] } } });
+    await expect(publish(adapter, draft({ media: [videoItem] }))).rejects.toMatchObject({
+      message: expect.stringContaining("still processing"),
+    });
   });
 });
 
