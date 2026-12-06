@@ -23,7 +23,15 @@ export default tseslint.config(
     },
   },
   // Plain JS files are not part of the TS project, so skip type-aware rules for them.
-  { files: ["**/*.{js,mjs}"], ...tseslint.configs.disableTypeChecked },
+  { files: ["**/*.{js,mjs,cjs}"], ...tseslint.configs.disableTypeChecked },
+  // Operational scripts and PM2 config run in plain Node: CLI output and env access are expected there.
+  {
+    files: ["scripts/**", "*.cjs"],
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", __dirname: "readonly", module: "writable" },
+    },
+    rules: { "no-console": "off", "no-restricted-properties": "off" },
+  },
   // The one module allowed to read the environment.
   { files: ["src/config.ts"], rules: { "no-restricted-properties": "off" } },
   // Tests may build ad-hoc JSON and use looser typing.
