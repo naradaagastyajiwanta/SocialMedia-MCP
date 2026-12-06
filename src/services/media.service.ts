@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AppError } from "../core/errors.js";
@@ -77,7 +77,9 @@ export function createMediaService({
   publicBaseUrl,
   now = () => Math.floor(Date.now() / 1000),
 }: MediaServiceDeps) {
-  const filePath = (u: Pick<Upload, "id" | "ext">) => join(dir, `${u.id}.${u.ext}`);
+  // Always absolute: Express sendFile refuses relative paths, and the process directory must not matter.
+  const root = resolve(dir);
+  const filePath = (u: Pick<Upload, "id" | "ext">) => join(root, `${u.id}.${u.ext}`);
 
   return {
     maxBytes,
@@ -114,11 +116,11 @@ export function createMediaService({
     ): Promise<{ publicPath: string; size: number }> {
       const upload = uploads.claim(token);
       if (!upload) throw new AppError("NOT_FOUND", "Upload link not found, already used, or expired");
-      const tmp = join(dir, `${upload.id}.part`);
+      const tmp = join(root, `${upload.id}.part`);
       try {
         if (declaredBytes !== undefined && declaredBytes > maxBytes)
           throw new AppError("INVALID_INPUT", `File is larger than the ${Math.round(maxBytes / 1048576)} MB limit`);
-        await mkdir(dir, { recursive: true, mode: 0o700 });
+        await mkdir(root, { recursive: true, mode: 0o700 });
         const counter = guard(upload.ext, maxBytes);
         let size = 0;
         counter.on("data", (c: Buffer) => (size += c.length));
@@ -148,7 +150,7 @@ export function createMediaService({
     async purge(): Promise<number> {
       const expired = uploads.purgeExpired();
       await Promise.all(
-        expired.flatMap((u) => [rm(filePath(u), { force: true }), rm(join(dir, `${u.id}.part`), { force: true })]),
+        expired.flatMap((u) => [rm(filePath(u), { force: true }), rm(join(root, `${u.id}.part`), { force: true })]),
       );
       return expired.length;
     },
