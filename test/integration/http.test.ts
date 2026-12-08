@@ -41,4 +41,19 @@ describe("HTTP app", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("list_accounts");
   });
+
+  it("serves public landing, terms and privacy pages with strict CSP", async () => {
+    for (const [path, heading] of [
+      ["/", "Clipper Jiwan"],
+      ["/terms", "Terms of Service"],
+      ["/privacy", "Privacy Policy"],
+    ] as const) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(await res.text()).toContain(heading);
+    }
+    expect((await fetch(`${base}/unknown`)).status).toBe(404);
+  });
 });

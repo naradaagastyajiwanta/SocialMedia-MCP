@@ -4,6 +4,7 @@ import type { AppContext } from "../context.js";
 import { buildServer } from "../mcp/server.js";
 import { toAppError } from "../core/errors.js";
 import { isValidToken } from "./auth.js";
+import { homePage, privacyPage, termsPage } from "./legal-pages.js";
 import { oauthPage } from "./oauth-page.js";
 
 /** Stateless MCP over HTTP: a fresh server and transport per request. Auth is the secret path token. */
@@ -13,6 +14,19 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/healthz", (_req, res) => void res.send("ok"));
+
+  const sendHtml = (res: express.Response, html: string) => {
+    res
+      .set({
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(html);
+  };
+  app.get("/", (_req, res) => sendHtml(res, homePage()));
+  app.get("/terms", (_req, res) => sendHtml(res, termsPage()));
+  app.get("/privacy", (_req, res) => sendHtml(res, privacyPage()));
 
   app.all("/mcp/:token", async (req, res) => {
     if (!isValidToken(String(req.params["token"]), pathToken)) return void res.status(404).send("Not found");
