@@ -1,0 +1,16 @@
+{
+  "data": {
+    "creator_username": "najtiktok",
+    "creator_nickname": "Naj TikTok",
+    "privacy_level_options": ["SELF_ONLY", "PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS"],
+    "max_video_post_duration_sec": 600,
+    "comment_disabled": false,
+    "duet_disabled": false,
+    "stitch_disabled": false
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612080004"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "data": {
+    "videos": [
+      {
+        "id": "7300000000000000001",
+        "title": "First video",
+        "video_description": "First TikTok caption",
+        "create_time": 1700000000,
+        "share_url": "https://www.tiktok.com/@najtiktok/video/7300000000000000001",
+        "like_count": 42,
+        "comment_count": 5
+      },
+      {
+        "id": "7300000000000000002",
+        "title": "Second title",
+        "create_time": 1699900000,
+        "share_url": "https://www.tiktok.com/@najtiktok/video/7300000000000000002"
+      }
+    ],
+    "cursor": 1699900000000,
+    "has_more": false
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612080002"
+  }
+}

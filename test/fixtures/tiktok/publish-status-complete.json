@@ -1,0 +1,11 @@
+{
+  "data": {
+    "status": "PUBLISH_COMPLETE",
+    "publicaly_available_post_id": ["7300000000000000999"]
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612080006"
+  }
+}

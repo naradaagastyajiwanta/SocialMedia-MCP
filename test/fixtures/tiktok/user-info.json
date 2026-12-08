@@ -1,0 +1,18 @@
+{
+  "data": {
+    "user": {
+      "open_id": "tt-open-123",
+      "username": "najtiktok",
+      "display_name": "Naj TikTok",
+      "follower_count": 1200,
+      "following_count": 45,
+      "video_count": 18,
+      "likes_count": 9400
+    }
+  },
+  "error": {
+    "code": "ok",
+    "message": "",
+    "log_id": "202612080001"
+  }
+}

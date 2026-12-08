@@ -2,6 +2,7 @@ import type { Config } from "../config.js";
 import type { PlatformAdapter } from "./types.js";
 import { createInstagramAdapter, instagramNotConfigured } from "./instagram/index.js";
 import { createLinkedinAdapter, linkedinNotConfigured } from "./linkedin/index.js";
+import { createTiktokAdapter, tiktokNotConfigured } from "./tiktok/index.js";
 import { createYoutubeAdapter, youtubeNotConfigured } from "./youtube/index.js";
 
 export type AdapterMap = Readonly<Record<string, PlatformAdapter>>;
@@ -10,7 +11,7 @@ export const OAUTH_CALLBACK_PATH = (platform: string): string => `/oauth/${platf
 
 /** Builds the adapters from configuration. Platforms without credentials fall back to a clear "not configured" stub. */
 export function buildAdapters(
-  config: Pick<Config, "publicBaseUrl" | "instagram" | "youtube" | "linkedin">,
+  config: Pick<Config, "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok">,
 ): AdapterMap {
   const redirect = (platform: string) => `${config.publicBaseUrl ?? ""}${OAUTH_CALLBACK_PATH(platform)}`;
   const ready = Boolean(config.publicBaseUrl);
@@ -27,6 +28,10 @@ export function buildAdapters(
     config.linkedin && ready
       ? createLinkedinAdapter({ ...config.linkedin, redirectUri: redirect("linkedin") })
       : linkedinNotConfigured;
+  const tiktok =
+    config.tiktok && ready
+      ? createTiktokAdapter({ ...config.tiktok, redirectUri: redirect("tiktok") })
+      : tiktokNotConfigured;
 
-  return Object.fromEntries([instagram, youtube, linkedin].map((a) => [a.platform, a]));
+  return Object.fromEntries([instagram, youtube, linkedin, tiktok].map((a) => [a.platform, a]));
 }

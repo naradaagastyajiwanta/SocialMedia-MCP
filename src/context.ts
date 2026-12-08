@@ -19,7 +19,7 @@ import { createUploadsRepo } from "./store/uploads.repo.js";
 
 /** The single place where dependencies are wired together. Tests build their own with fakes. */
 export function createContext(
-  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin"> &
+  config: Pick<Config, "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok"> &
     Partial<Pick<Config, "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds">>,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {

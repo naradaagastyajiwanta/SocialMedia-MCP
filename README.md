@@ -35,18 +35,18 @@ A self-hosted [Model Context Protocol](https://modelcontextprotocol.io) server t
 
 All three platforms were tested end to end against real accounts. Status of each capability:
 
-| Capability              | Instagram                      | YouTube          | LinkedIn (profile)         |
-| ----------------------- | ------------------------------ | ---------------- | -------------------------- |
-| Connect (OAuth)         | ✅                             | ✅               | ✅                         |
-| Profile, posts, metrics | ✅                             | ✅               | ❌ not offered by the API  |
-| Comments                | ✅                             | ✅               | ❌                         |
-| Publish                 | ✅ image · ⚠️ carousel, Reels  | ✅ video         | ✅ text, video · ⚠️ images |
-| Delete                  | ❌ not offered by the API      | ✅               | ✅                         |
-| Token lifetime          | 60 days, renewed automatically | refreshed on use | 60 days, reconnect after   |
+| Capability              | Instagram                      | YouTube          | LinkedIn (profile)         | TikTok                                     |
+| ----------------------- | ------------------------------ | ---------------- | -------------------------- | ------------------------------------------ |
+| Connect (OAuth)         | ✅                             | ✅               | ✅                         | ⚠️                                         |
+| Profile, posts, metrics | ✅                             | ✅               | ❌ not offered by the API  | ⚠️                                         |
+| Comments                | ✅                             | ✅               | ❌                         | ❌ not offered by the API                  |
+| Publish                 | ✅ image · ⚠️ carousel, Reels  | ✅ video         | ✅ text, video · ⚠️ images | ⚠️ video (direct / inbox)                  |
+| Delete                  | ❌ not offered by the API      | ✅               | ✅                         | ❌ not offered by the API                  |
+| Token lifetime          | 60 days, renewed automatically | refreshed on use | 60 days, reconnect after   | 24h access, 365d rotating refresh (on use) |
 
 ✅ verified live · ⚠️ implemented and covered by tests, not yet verified live. Per-platform notes, limits and findings: [`docs/platforms/`](docs/platforms/).
 
-Planned: Facebook Pages, Threads, TikTok, X, scheduled publishing.
+Planned: Facebook Pages, Threads, X, scheduled publishing.
 
 ## Tools
 
@@ -108,6 +108,7 @@ Everything is read from environment variables (or `.env`) in one place, `src/con
 | `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET`     |          | Instagram app credentials. Set both or neither                                              |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`     |          | Google OAuth client for YouTube. Set both or neither                                        |
 | `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` |          | LinkedIn app credentials. Set both or neither                                               |
+| `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET`    |          | TikTok app credentials. Set both or neither                                                 |
 | `SOCIAL_MCP_PORT`, `SOCIAL_MCP_HOST`            |          | Defaults `8794` and `127.0.0.1`                                                             |
 | `SOCIAL_MCP_DB`                                 |          | SQLite file, default `social.db`                                                            |
 | `SOCIAL_MCP_MEDIA_DIR`                          |          | Temporary media folder, default `data/media`                                                |
@@ -134,7 +135,7 @@ To rotate the secret, change `MCP_PATH_TOKEN`, restart the server and update the
 
 ## Connecting accounts
 
-1. Create an app on each platform and register the redirect URI `https://<your-domain>/oauth/<platform>/callback` (`instagram`, `youtube` or `linkedin`). Step-by-step guides: [Instagram](docs/platforms/instagram.md), [YouTube](docs/platforms/youtube.md), [LinkedIn](docs/platforms/linkedin.md).
+1. Create an app on each platform and register the redirect URI `https://<your-domain>/oauth/<platform>/callback` (`instagram`, `youtube`, `linkedin` or `tiktok`). Step-by-step guides: [Instagram](docs/platforms/instagram.md), [YouTube](docs/platforms/youtube.md), [LinkedIn](docs/platforms/linkedin.md), [TikTok](docs/platforms/tiktok.md).
 2. Put the credentials in `.env` and restart the server.
 3. Ask Claude to call `connect_account` for the platform, open the returned link while logged in as the account you want, and approve. The account then appears in `list_accounts`.
 

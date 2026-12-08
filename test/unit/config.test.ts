@@ -96,3 +96,32 @@ describe("loadConfig: YouTube and LinkedIn", () => {
     );
   });
 });
+
+describe("loadConfig: TikTok", () => {
+  const base = { ...valid, PUBLIC_BASE_URL: "https://social.example.com" };
+
+  it("is optional", () => {
+    expect(loadConfig(valid).tiktok).toBeUndefined();
+  });
+
+  it("reads TikTok credentials", () => {
+    expect(loadConfig({ ...base, TIKTOK_CLIENT_KEY: "tk", TIKTOK_CLIENT_SECRET: "ts" })).toMatchObject({
+      tiktok: { clientKey: "tk", clientSecret: "ts" },
+    });
+  });
+
+  it("needs key and secret together", () => {
+    expect(() => loadConfig({ ...base, TIKTOK_CLIENT_KEY: "tk" })).toThrow(
+      /TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET/,
+    );
+    expect(() => loadConfig({ ...base, TIKTOK_CLIENT_SECRET: "ts" })).toThrow(
+      /TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET/,
+    );
+  });
+
+  it("needs the public URL", () => {
+    expect(() => loadConfig({ ...valid, TIKTOK_CLIENT_KEY: "tk", TIKTOK_CLIENT_SECRET: "ts" })).toThrow(
+      /PUBLIC_BASE_URL/,
+    );
+  });
+});

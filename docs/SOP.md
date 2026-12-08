@@ -278,7 +278,10 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 
 **F1 — Facebook Page dan Threads:** memakai ulang app Meta dan service OAuth yang sama.
 
-**T1 — TikTok dan X:** setelah audit app TikTok dan keputusan biaya API X.
+**T1 — TikTok dan X:**
+
+- **TikTok:** kode selesai dan teruji terhadap fixture (OAuth dengan rotasi refresh token, baca profil/video/statistik, upload video `FILE_UPLOAD` mode `direct` & `inbox`). Uji nyata menunggu pembuatan & audit app TikTok (`docs/platforms/tiktok.md`).
+- **X:** setelah keputusan biaya API X.
 
 **P1 — Penyempurnaan:** `get_best_times`, ringkasan mingguan, balasan komentar dengan konfirmasi, dasbor kesehatan token.
 

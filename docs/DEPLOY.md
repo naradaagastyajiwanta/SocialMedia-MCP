@@ -42,7 +42,7 @@ Nginx hanya meneruskan `/mcp/<token>`, `/oauth/<platform>/callback` dan `/health
 ## Mengaktifkan Instagram
 
 1. Buat app Meta sesuai `docs/platforms/instagram.md`, dengan redirect URI `https://<domain>/oauth/instagram/callback`.
-2. Isi `.env`: `PUBLIC_BASE_URL` plus pasangan kredensial platform yang dipakai (masing-masing lengkap atau kosong): `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (YouTube), `LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET`. Cara membuat tiap app: `docs/platforms/`. Daftarkan redirect URI `https://<domain>/oauth/<platform>/callback` di tiap app.
+2. Isi `.env`: `PUBLIC_BASE_URL` plus pasangan kredensial platform yang dipakai (masing-masing lengkap atau kosong): `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET`, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (YouTube), `LINKEDIN_CLIENT_ID`/`LINKEDIN_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`/`TIKTOK_CLIENT_SECRET`. Cara membuat tiap app: `docs/platforms/`. Daftarkan redirect URI `https://<domain>/oauth/<platform>/callback` di tiap app.
 3. `pm2 restart social-mcp --update-env`.
 4. Di Claude: panggil `connect_account` (platform `instagram`), buka URL-nya, setujui. Akun muncul di `list_accounts`.
 

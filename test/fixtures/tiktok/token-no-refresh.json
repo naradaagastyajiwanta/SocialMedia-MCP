@@ -1,0 +1,7 @@
+{
+  "access_token": "TIKTOK_ACCESS",
+  "expires_in": 86400,
+  "open_id": "tt-open-123",
+  "scope": "user.info.basic",
+  "token_type": "Bearer"
+}
