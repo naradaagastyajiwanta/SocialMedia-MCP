@@ -1,50 +1,131 @@
 <div align="center">
 
-# SocialMedia-MCP
+<img src="docs/assets/banner.svg" alt="SocialMedia-MCP — Self-hosted AI social media MCP server" width="100%" />
 
-**A self-hosted [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that lets AI assistants read analytics, draft content, host temporary media, and safely publish or delete posts across 5 social platforms.**
+<br />
 
 [![CI](https://img.shields.io/github/actions/workflow/status/naradaagastyajiwanta/SocialMedia-MCP/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/naradaagastyajiwanta/SocialMedia-MCP/actions/workflows/ci.yml)
+[![GitHub Stars](https://img.shields.io/github/stars/naradaagastyajiwanta/SocialMedia-MCP?style=flat-square&color=f59e0b)](https://github.com/naradaagastyajiwanta/SocialMedia-MCP/stargazers)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933?style=flat-square&logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/typescript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white)
 ![Docker](https://img.shields.io/badge/docker-ready-2496ed?style=flat-square&logo=docker&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6b4fbb?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-[Quick Start](#quick-start) · [How It Works](#how-safe-publishing-works) · [Platforms](#platform-support) · [Tools](#tools-reference) · [Security](#security-at-a-glance) · [Architecture](#architecture--development) · [Contributing](#contributing--license)
+**Self-hosted MCP server for managing Instagram, Facebook Pages, YouTube, LinkedIn & TikTok directly from Claude, Cursor, or any Streamable HTTP MCP client.**
+
+[Quick Start](#-quick-start) · [Live Demo](#-30-second-preview) · [Platforms](#-platform-support) · [Tools](#-tools-reference) · [Security](#-security-at-a-glance) · [Architecture](#-architecture--development) · [FAQ](#-troubleshooting--faq)
 
 </div>
 
 ---
 
 > [!IMPORTANT]
-> **Safety by design:** Nothing is ever published or deleted without an explicit **two-step preview and confirmation** (`confirm=false` → user approval → `confirm=true`). OAuth tokens are encrypted at rest with **AES-256-GCM** inside a local SQLite database — zero external database or third-party SaaS required.
+> **Safety by design:** Nothing goes public or gets deleted without an explicit **two-step preview and confirmation** (`confirm=false` → user approval → `confirm=true`). OAuth tokens are encrypted at rest with **AES-256-GCM** inside local SQLite — zero external databases or third-party SaaS middlemen.
+
+---
+
+## Highlights
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🛡️ Two-Step Human Approval</h3>
+      <code>publish_draft</code>, <code>delete_post</code>, and <code>disconnect_account</code> always return a preview first and refuse execution until you explicitly approve.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔐 AES-256-GCM Token Vault</h3>
+      OAuth access &amp; refresh tokens are encrypted in local SQLite (<code>node:sqlite</code>) and automatically redacted from logs, tool output, and errors.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔒 Zero Duplicate Posts</h3>
+      Drafts are claimed atomically via <code>claimForPublishing</code>, non-idempotent <code>POST</code>/<code>PUT</code> calls never auto-retry, and partial retries skip succeeded accounts.
+    </td>
+    <td width="50%" valign="top">
+      <h3>📤 Built-In Temp Media Host</h3>
+      Generate single-use upload links (<code>request_upload</code>) to serve local <code>.mp4</code>, <code>.mov</code>, <code>.jpg</code>, or <code>.png</code> files over HTTPS with auto-purge.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Stateless Streamable HTTP</h3>
+      No in-memory session state — server restarts or deploys never drop your Claude.ai, Claude Code, or Cursor connection.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧪 Strict TS &amp; Offline Test Suite</h3>
+      Strict TypeScript, Zod v4 boundary validation, ESLint guards, and 370+ unit, contract, and integration tests that never hit live accounts.
+    </td>
+  </tr>
+</table>
+
+---
+
+## ⚡ 30-Second Preview
+
+<table>
+  <tr>
+    <th width="48%">1. Interactive Setup (<code>npm run setup</code>)</th>
+    <th width="52%">2. Human-in-the-Loop AI Workflow</th>
+  </tr>
+  <tr>
+    <td valign="top">
+
+```bash
+$ git clone https://github.com/naradaagastyajiwanta/SocialMedia-MCP.git
+$ cd SocialMedia-MCP && npm ci && npm run setup
+
+SocialMedia-MCP Interactive Setup
+Public HTTPS base URL: https://social.example.com
+Server port [8794]:
+Platforms to configure: youtube, linkedin
+
+Wrote .env (permissions: 600).
+Next steps:
+  npm run build && npm start
+  claude mcp add --transport http social \
+    "https://social.example.com/mcp/<token>"
+```
+
+</td>
+    <td valign="top">
+
+```text
+You: Upload ~/clips/launch.mp4 and draft a post for
+     YouTube (private, not made for kids) and LinkedIn.
+     Show me the preview before publishing.
+
+AI:  Preview — nothing has been published yet:
+     • Targets: youtube/My Channel, linkedin/Jane Doe
+     • Media:   https://social.example.com/media/<id>.mp4
+     • Options: privacy="private", made_for_kids=false
+     Confirm to publish?
+
+You: Yes, publish now.
+AI:  Published! YouTube: https://youtu.be/...
+     LinkedIn: https://www.linkedin.com/feed/update/...
+```
+
+</td>
+  </tr>
+</table>
 
 ---
 
 ## Why SocialMedia-MCP?
 
-Most social media integrations either hand your account credentials over to a commercial SaaS scheduler or rely on fragile scripts that risk double-posting. **SocialMedia-MCP** gives you full control on your own machine or VPS:
-
-- **Explicit two-step guardrails:** `publish_draft`, `delete_post`, and `disconnect_account` always generate a preview first and refuse to execute until you explicitly confirm.
-- **Atomic zero-duplicate publishing:** Drafts are locked atomically in SQLite (`claimForPublishing`), non-idempotent `POST`/`PUT` requests are never auto-retried, and retrying a partially failed multi-account publish skips accounts that already succeeded.
-- **Zero-dependency persistence:** Powered by Node.js 24's built-in `node:sqlite` (WAL mode + forward-only numbered migrations) — nothing external to install or manage.
-- **Built-in temporary media hosting:** Upload local `.mp4`, `.mov`, `.jpg`, or `.png` files through a single-use `PUT` link (`request_upload`) so social APIs can fetch them over HTTPS, with automatic cleanup after retention expires.
-- **Stateless Streamable HTTP:** Server restarts never break active AI client sessions.
-
-| Feature                  | SocialMedia-MCP               | Managed SaaS Schedulers  | Ad-hoc Custom Scripts    |
-| ------------------------ | ----------------------------- | ------------------------ | ------------------------ |
-| **Ownership & Cost**     | 100% self-hosted, MIT license | Monthly subscription     | Self-hosted              |
-| **Credential Storage**   | AES-256-GCM in local SQLite   | Stored on vendor servers | Often plaintext `.env`   |
-| **Approval Guardrail**   | Mandatory 2-step preview      | Varies                   | Usually none             |
-| **Double-Post Defense**  | Atomic DB lock + no-retry     | Handled by vendor        | Easy to trigger on retry |
-| **Runtime Dependencies** | Node 24+ (or single Docker)   | Cloud account            | Custom per-script setup  |
+| Feature                  | SocialMedia-MCP                 | Managed SaaS Schedulers  | Ad-hoc Custom Scripts    |
+| ------------------------ | ------------------------------- | ------------------------ | ------------------------ |
+| **Ownership & Cost**     | 100% self-hosted, MIT license   | Monthly per-seat pricing | Self-hosted              |
+| **Credential Storage**   | AES-256-GCM in local SQLite     | Stored on vendor servers | Often plaintext `.env`   |
+| **Approval Guardrail**   | Mandatory 2-step preview        | Varies                   | Usually none             |
+| **Double-Post Defense**  | Atomic DB lock + no-retry       | Handled by vendor        | Easy to trigger on retry |
+| **Runtime Dependencies** | Node 24+ (or single Docker app) | Cloud account            | Custom per-script setup  |
 
 ---
 
-## How Safe Publishing Works
-
-Every public write goes through validation, a mandatory human-in-the-loop preview, an atomic database lock, and an audit trail:
+## 🧭 How Safe Publishing Works
 
 ```mermaid
 sequenceDiagram
@@ -75,34 +156,7 @@ sequenceDiagram
 
 ---
 
-## Real-World Workflow Example
-
-Once connected to Claude, Cursor, or another MCP client, you interact in plain English:
-
-<details open>
-<summary><strong>Example conversation: upload a local video, preview across platforms, and publish</strong></summary>
-
-1. **You:**
-   > Upload `/Users/me/clips/launch-demo.mp4` and draft a post for my YouTube channel (`private`, not made for kids) and LinkedIn profile. Show me the preview first.
-2. **Your AI calls:** `list_accounts` → `request_upload({ filename: "launch-demo.mp4" })` → uploads the file via `curl -T ...` → `create_draft(...)` → `publish_draft({ draft_id, confirm: false })`.
-3. **Your AI replies with the preview:**
-   > **Preview — nothing has been published yet:**
-   >
-   > - **Targets:** `youtube/My Channel`, `linkedin/Jane Doe`
-   > - **Caption:** `Launching v1.0 today — full walkthrough inside.`
-   > - **Media:** `https://social.example.com/media/<32-hex>.mp4`
-   > - **Options:** `{ privacy: "private", made_for_kids: false, visibility: "public" }`
-   >
-   > Confirm to publish?
-4. **You:**
-   > Yes, publish now.
-5. **Your AI calls:** `publish_draft({ draft_id, confirm: true })` and returns the live post IDs and URLs.
-
-</details>
-
----
-
-## Platform Support
+## 📱 Platform Support
 
 | Capability              | Instagram                     | Facebook (Page)                     | YouTube              | LinkedIn (Profile)         | TikTok                                       |
 | ----------------------- | ----------------------------- | ----------------------------------- | -------------------- | -------------------------- | -------------------------------------------- |
@@ -111,10 +165,10 @@ Once connected to Claude, Cursor, or another MCP client, you interact in plain E
 | Comments                | ✅                            | ✅                                  | ✅                   | ❌                         | ❌ not offered by API                        |
 | Publish                 | ✅ image · ⚠️ carousel, Reels | ✅ text · ⚠️ photo(s), video, Reels | ✅ video (resumable) | ✅ text, video · ⚠️ images | ⚠️ video (`direct` or `inbox`)               |
 | Delete                  | ❌ not offered by API         | ✅                                  | ✅                   | ✅                         | ❌ not offered by API                        |
-| Token lifecycle         | 60 days (auto-refreshed)      | Non-expiring Page token             | Refreshed on demand  | 60 days (reconnect after)  | 24h access / 365d rotating refresh on demand |
+| Token lifetime          | 60 days (auto-refreshed)      | Non-expiring Page token             | Refreshed on demand  | 60 days (reconnect after)  | 24h access / 365d rotating refresh on demand |
 
 ✅ Verified end-to-end against live accounts · ⚠️ Implemented and covered by contract tests against recorded API fixtures, awaiting live verification.  
-Per-platform developer app setup, quotas, and API quirks: [`docs/platforms/`](docs/platforms/).
+Developer app setup, quotas, and API quirks: [`docs/platforms/`](docs/platforms/).
 
 <details>
 <summary><strong>Platform-specific draft options (<code>create_draft.options</code>)</strong></summary>
@@ -131,9 +185,9 @@ Per-platform developer app setup, quotas, and API quirks: [`docs/platforms/`](do
 
 ---
 
-## Quick Start
+## 🚀 Quick Start
 
-Choose the installation path that best fits your environment:
+Choose the setup path that fits your machine:
 
 ### Option A: Interactive Setup (Node.js 24+)
 
@@ -146,13 +200,9 @@ npm ci
 npm run setup
 ```
 
-`npm run setup` ([`scripts/setup.mjs`](scripts/setup.mjs)) automatically:
+`npm run setup` ([`scripts/setup.mjs`](scripts/setup.mjs)) writes `.env` (`chmod 600`), generates `MCP_PATH_TOKEN` and `TOKEN_ENC_KEY` (preserving existing keys on re-runs), prompts for your URL and platforms, and prints ready-to-paste OAuth Redirect URIs.
 
-- Generates `MCP_PATH_TOKEN` and `TOKEN_ENC_KEY` into `.env` (`chmod 600`), safely preserving existing keys if `.env` already exists.
-- Prompts for `PUBLIC_BASE_URL`, port, optional branding (`APP_NAME` / `CONTACT_EMAIL` for `/`, `/terms`, `/privacy`), and any platform credentials you want to configure now.
-- Prints exact OAuth Redirect URIs and your ready-to-paste MCP connection command.
-
-Then build and start:
+Build and start:
 
 ```bash
 npm run build
@@ -161,13 +211,13 @@ curl -s http://127.0.0.1:8794/healthz  # -> ok
 ```
 
 > [!CAUTION]
-> **Back up `TOKEN_ENC_KEY` separately from `social.db`!** Without `TOKEN_ENC_KEY` (e.g. saved in a password manager), encrypted OAuth tokens inside `social.db` cannot be decrypted and every account will need to be reconnected.
+> **Back up `TOKEN_ENC_KEY` separately from `social.db`!** Without `TOKEN_ENC_KEY` (e.g., stored in a password manager), encrypted OAuth tokens inside `social.db` cannot be decrypted and every account must be reconnected.
 
 ---
 
 ### Option B: Docker Compose (No Node 24 Required)
 
-Best if your machine runs Node 20/22 or you prefer isolated containers.
+Ideal if your host runs Node 20/22 or you prefer isolated containers.
 
 1. Clone and create `.env`:
 
@@ -198,22 +248,22 @@ SQLite data and temporary media uploads are persisted in the `social_mcp_data` D
 
 ### Option C: 60-Second Local HTTPS Trial (No VPS or Nginx)
 
-Social platform OAuth callbacks and media downloads require a **public `https://` URL**. To try everything locally without buying a domain or configuring nginx:
+Platform OAuth callbacks and media fetches require a **public `https://` URL**. To test locally without buying a domain or configuring nginx:
 
-1. Start a temporary tunnel pointing at your local server:
+1. Start an instant HTTPS tunnel pointing to port `8794`:
 
 ```bash
 cloudflared tunnel --url http://127.0.0.1:8794
 ```
 
-2. Copy the printed `https://*.trycloudflare.com` URL into `PUBLIC_BASE_URL` in `.env` (and register `<that-url>/oauth/<platform>/callback` in your platform's developer app).
+2. Paste the printed `https://*.trycloudflare.com` URL into `PUBLIC_BASE_URL` in `.env` (and register `<that-url>/oauth/<platform>/callback` in your platform developer app).
 3. Start or restart the server (`npm start` or `docker compose up -d`).
 
 <details>
 <summary><strong>Production deployment (PM2 + Nginx + Certbot TLS + daily DB backups)</strong></summary>
 
-1. Point a DNS record (e.g. `social.example.com`) to your server.
-2. Build and run with PM2 using the portable [`ecosystem.config.cjs`](ecosystem.config.cjs):
+1. Point a DNS record (e.g., `social.example.com`) to your server.
+2. Build and start with PM2 using the portable [`ecosystem.config.cjs`](ecosystem.config.cjs):
 
 ```bash
 npm run build
@@ -221,20 +271,20 @@ pm2 start ecosystem.config.cjs
 pm2 save
 ```
 
-3. Install the hardened nginx reverse proxy template ([`deploy/nginx.conf.example`](deploy/nginx.conf.example)) and provision TLS:
+3. Install the hardened nginx template ([`deploy/nginx.conf.example`](deploy/nginx.conf.example)) and provision TLS:
 
 ```bash
 sudo CERTBOT_EMAIL=you@example.com bash deploy/install-nginx.sh social.example.com
 curl -s https://social.example.com/healthz  # -> ok
 ```
 
-4. Schedule encrypted daily backups using [`scripts/backup-db.mjs`](scripts/backup-db.mjs). Full production notes: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+4. Schedule encrypted daily backups using [`scripts/backup-db.mjs`](scripts/backup-db.mjs). Full production guide: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 </details>
 
 ---
 
-## Connect to Your MCP Client
+## 🔌 Connect to Any MCP Client
 
 Your MCP endpoint URL is:
 
@@ -243,19 +293,16 @@ https://<your-domain>/mcp/<MCP_PATH_TOKEN>
 ```
 
 > [!TIP]
-> Treat this URL like a password — the secret path token authenticates every MCP call. Leave any OAuth fields blank when adding this connector in your client.
+> Treat this URL like a password — the secret path token authenticates every MCP request. Leave OAuth fields empty when adding it as a connector.
 
-**Claude Code:**
+| Client                                 | How to Connect                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Claude Code**                        | `claude mcp add --transport http social https://<your-domain>/mcp/<MCP_PATH_TOKEN>`                           |
+| **Claude.ai (Web / Desktop / Mobile)** | **Settings → Connectors → Add custom connector** → paste `https://<your-domain>/mcp/<MCP_PATH_TOKEN>`         |
+| **Cursor / Windsurf / Generic HTTP**   | Add `"url": "https://<your-domain>/mcp/<MCP_PATH_TOKEN>"` under `"mcpServers.social"` in your MCP JSON config |
 
-```bash
-claude mcp add --transport http social https://<your-domain>/mcp/<MCP_PATH_TOKEN>
-```
-
-**Claude.ai (Web / Desktop / Mobile):**
-
-Go to **Settings → Connectors → Add custom connector** and paste `https://<your-domain>/mcp/<MCP_PATH_TOKEN>`.
-
-**Cursor / Windsurf / Generic Streamable HTTP MCP JSON:**
+<details>
+<summary><strong>Copy-paste JSON snippet for Cursor / Windsurf / Generic MCP clients</strong></summary>
 
 ```json
 {
@@ -267,11 +314,13 @@ Go to **Settings → Connectors → Add custom connector** and paste `https://<y
 }
 ```
 
-To rotate the endpoint secret, replace `MCP_PATH_TOKEN` in `.env`, restart the server, and update the URL in your client.
+To rotate the endpoint secret, replace `MCP_PATH_TOKEN` in `.env`, restart the server, and update your client URL.
+
+</details>
 
 ---
 
-## Connecting Social Accounts (OAuth)
+## 🔗 Connecting Social Accounts (OAuth)
 
 1. Create an app in each platform's developer portal and register its exact Redirect URI:
 
@@ -284,37 +333,37 @@ To rotate the endpoint secret, replace `MCP_PATH_TOKEN` in `.env`, restart the s
 | TikTok         | `https://<your-domain>/oauth/tiktok/callback`    | [`docs/platforms/tiktok.md`](docs/platforms/tiktok.md)       |
 
 2. Add the app credentials to `.env` and restart (`pm2 restart social-mcp --update-env` or `docker compose up -d`).
-3. Ask your AI to run `connect_account` for that platform, open the returned single-use link (valid 10 minutes) in a browser logged into the account you want to connect, and approve.
-4. Run `list_accounts` to confirm it appears.
+3. Ask your AI to run `connect_account`, open the returned single-use link (valid 10 minutes) in a browser logged into your target account, and approve.
+4. Run `list_accounts` to verify it is connected.
 
-> **Multiple accounts & Development mode:** OAuth connects whichever account is active in your browser — use an incognito window for a second account. Apps in **Development / Testing** mode only accept accounts listed as Testers/Test Users in the developer portal, which is enough for your own accounts without waiting for full App Review.
+> **Tips:** OAuth connects whichever account is logged into your browser — use an incognito window when connecting a second account. Apps in **Development / Testing** mode only accept accounts added as Testers/Test Users in the platform portal, which is sufficient for managing your own accounts without App Review.
 
 ---
 
-## Uploading Local Videos & Images
+## 📤 Uploading Local Videos & Images
 
-Social APIs fetch media from a public `https://` URL. To publish a local file:
+Social platforms pull media from a public `https://` URL. To publish a local file:
 
 1. Ask your AI to call `request_upload` with a filename (`.mp4`, `.mov`, `.jpg`, `.jpeg`, or `.png`). It returns a one-time `uploadUrl` (valid 15 minutes), a `publicUrl`, and a `curl` command.
-2. Upload the file (AI clients with file + network access run this automatically; otherwise run it locally):
+2. Upload the file (AI clients with file + network access execute this automatically; otherwise run it locally):
 
 ```bash
 curl -T "/path/to/video.mp4" -H "Content-Type: video/mp4" "<uploadUrl>"
 ```
 
-3. Pass `publicUrl` into `create_draft`. Uploaded files are verified by byte signature (`ftyp`, JPEG, PNG), capped at `SOCIAL_MCP_MEDIA_MAX_MB`, and purged automatically after `SOCIAL_MCP_MEDIA_KEEP_HOURS`.
+3. Use `publicUrl` inside `create_draft`. Files are validated by byte signature (`ftyp`, JPEG, PNG), capped at `SOCIAL_MCP_MEDIA_MAX_MB`, and auto-purged after `SOCIAL_MCP_MEDIA_KEEP_HOURS`.
 
 ---
 
-## Tools Reference
+## 🧰 Tools Reference
 
 ### Accounts
 
-| Tool                 | Purpose                                                          | Confirmation |
-| -------------------- | ---------------------------------------------------------------- | :----------: |
-| `list_accounts`      | List connected accounts and token expiry (tokens never returned) |              |
-| `connect_account`    | Generate a single-use 10-minute OAuth link for a platform        |              |
-| `disconnect_account` | Remove an account and its encrypted tokens from this server      |      ✅      |
+| Tool                 | Purpose                                                         | Confirmation |
+| -------------------- | --------------------------------------------------------------- | :----------: |
+| `list_accounts`      | List connected accounts and token expiry (never returns tokens) |              |
+| `connect_account`    | Start an OAuth connection; returns a single-use 10-minute link  |              |
+| `disconnect_account` | Remove an account and its encrypted tokens from this server     |      ✅      |
 
 ### Drafting, Publishing & Cleanup
 
@@ -344,9 +393,12 @@ Tools marked ✅ must be called with `confirm=false` first to inspect a preview,
 
 ---
 
-## Configuration Reference
+## ⚙️ Configuration Reference
 
 All environment variables are validated at startup in [`src/config.ts`](src/config.ts) (see [`.env.example`](.env.example)). Invalid values fail fast with a single readable error.
+
+<details>
+<summary><strong>View all environment variables</strong></summary>
 
 | Variable                                        | Required | Default           | Description                                                        |
 | ----------------------------------------------- | :------: | ----------------- | ------------------------------------------------------------------ |
@@ -367,25 +419,27 @@ All environment variables are validated at startup in [`src/config.ts`](src/conf
 | `SOCIAL_MCP_MEDIA_MAX_MB`                       |          | `300`             | Max upload size in MB                                              |
 | `SOCIAL_MCP_MEDIA_KEEP_HOURS`                   |          | `24`              | Hours before uploaded media files are auto-purged                  |
 
-Platforms without credentials remain available for draft validation and report clearly that OAuth is not configured.
+</details>
+
+Platforms without credentials remain usable for draft validation and clearly report that OAuth is not configured.
 
 ---
 
-## Security at a Glance
+## 🔒 Security at a Glance
 
-| Threat / Risk                  | Defense                                                                                       | Source                                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Unauthorized MCP access**    | Constant-time path token check (`timingSafeEqual`); `404` on mismatch; nginx access logs off  | [`src/http/auth.ts`](src/http/auth.ts)                                                                       |
-| **Token theft at rest / logs** | AES-256-GCM with random 12-byte IVs; recursive log key redaction; structure-only shape errors | [`src/core/crypto.ts`](src/core/crypto.ts), [`src/core/logger.ts`](src/core/logger.ts)                       |
-| **Accidental public actions**  | Two-step `confirm=false` preview before `confirm=true`; every write recorded in `audit_log`   | [`src/services/publish.service.ts`](src/services/publish.service.ts)                                         |
-| **Duplicate posts on retry**   | Atomic SQLite `claimForPublishing`; skips succeeded accounts; zero retries on `POST`/`PUT`    | [`src/store/drafts.repo.ts`](src/store/drafts.repo.ts), [`src/core/http-client.ts`](src/core/http-client.ts) |
-| **Deleting third-party posts** | `delete_post` only accepts `postId`s recorded from this server's own publishes                | [`src/services/delete.service.ts`](src/services/delete.service.ts)                                           |
-| **SSRF & DNS rebinding**       | HTTPS-only, public-IP DNS check at connect time and per redirect hop, streaming byte cap      | [`src/core/media-download.ts`](src/core/media-download.ts)                                                   |
-| **Malicious media uploads**    | Single-use SHA-256 upload tokens, streaming magic-byte checks (`ftyp`/JPEG/PNG), auto-purge   | [`src/services/media.service.ts`](src/services/media.service.ts)                                             |
+| Threat / Risk                  | Defense                                                                                    | Source                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| **Unauthorized MCP access**    | Constant-time path token check (`timingSafeEqual`); `404` on mismatch; nginx logs off      | [`src/http/auth.ts`](src/http/auth.ts)                                                                       |
+| **Token theft at rest / logs** | AES-256-GCM with random 12-byte IVs; recursive key redaction; structure-only shape errors  | [`src/core/crypto.ts`](src/core/crypto.ts), [`src/core/logger.ts`](src/core/logger.ts)                       |
+| **Accidental public actions**  | Two-step `confirm=false` preview before `confirm=true`; every write logged in `audit_log`  | [`src/services/publish.service.ts`](src/services/publish.service.ts)                                         |
+| **Duplicate posts on retry**   | Atomic SQLite `claimForPublishing`; skips succeeded accounts; zero retries on `POST`/`PUT` | [`src/store/drafts.repo.ts`](src/store/drafts.repo.ts), [`src/core/http-client.ts`](src/core/http-client.ts) |
+| **Deleting third-party posts** | `delete_post` only accepts `postId`s recorded from this server's own publishes             | [`src/services/delete.service.ts`](src/services/delete.service.ts)                                           |
+| **SSRF & DNS rebinding**       | HTTPS-only, public-IP DNS check at connect time and per redirect hop, streaming byte cap   | [`src/core/media-download.ts`](src/core/media-download.ts)                                                   |
+| **Malicious media uploads**    | Single-use SHA-256 upload tokens, streaming magic-byte checks (`ftyp`/JPEG/PNG), purge     | [`src/services/media.service.ts`](src/services/media.service.ts)                                             |
 
 ---
 
-## Architecture & Development
+## 🏗️ Architecture & Development
 
 Dependencies flow strictly in one direction ([`docs/adr/0001-stateless-http-and-explicit-wiring.md`](docs/adr/0001-stateless-http-and-explicit-wiring.md)):
 
@@ -409,7 +463,7 @@ npm run format       # apply Prettier
 
 ---
 
-## Roadmap
+## 🗺️ Roadmap
 
 - [x] Foundation: stateless Streamable HTTP MCP, AES-256-GCM token store, SQLite migrations, SSRF guard, CI (`R0`)
 - [x] Instagram, Facebook Pages, YouTube, LinkedIn, and TikTok adapters
@@ -421,7 +475,7 @@ npm run format       # apply Prettier
 
 ---
 
-## Troubleshooting & FAQ
+## ❓ Troubleshooting & FAQ
 
 <details>
 <summary><strong><code>SyntaxError</code> or <code>Cannot find module 'node:sqlite'</code></strong></summary>
@@ -447,7 +501,7 @@ During Development / Testing mode, Meta, Google, and TikTok only permit accounts
 <details>
 <summary><strong><code>request_upload</code> fails with HTTP <code>413 Request Entity Too Large</code> behind nginx</strong></summary>
 
-Make sure `client_max_body_size` on the `location ~ ^/upload/` block in nginx stays larger than `SOCIAL_MCP_MEDIA_MAX_MB` (400 MB default in [`deploy/nginx.conf.example`](deploy/nginx.conf.example)).
+Make sure `client_max_body_size` on `location ~ ^/upload/` in nginx stays larger than `SOCIAL_MCP_MEDIA_MAX_MB` (400 MB default in [`deploy/nginx.conf.example`](deploy/nginx.conf.example)).
 
 </details>
 
@@ -460,12 +514,17 @@ Encrypted OAuth tokens stored in `social.db` cannot be recovered without `TOKEN_
 
 ---
 
-## Contributing & License
+## 🤝 Contributing & License
 
-Contributions are welcome!
+Contributions, bug reports, and new platform adapters are welcome!
 
 1. Read [`docs/SOP.md`](docs/SOP.md) and [`CLAUDE.md`](CLAUDE.md) for architecture boundaries, security rules, and Conventional Commit conventions.
 2. Keep pull requests focused (one feature or fix per PR) and cover new logic with offline unit/contract tests — never post to production accounts from automated tests.
-3. Run `npm run check` before opening a PR and ensure no secrets or runtime data are tracked.
+3. Run `npm run check` before opening a PR and verify no secrets or runtime files are tracked.
+4. Open an issue in [Issues](https://github.com/naradaagastyajiwanta/SocialMedia-MCP/issues) to propose new platforms or discuss ideas.
+
+<div align="center">
 
 Licensed under the [MIT License](LICENSE).
+
+</div>
