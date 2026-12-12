@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "10000000000000001",
+      "name": "Page One",
+      "access_token": "PAGE_TOKEN_1"
+    },
+    {
+      "id": "10000000000000002",
+      "name": "Page Two",
+      "access_token": "PAGE_TOKEN_2"
+    }
+  ]
+}

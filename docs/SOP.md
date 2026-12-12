@@ -276,7 +276,10 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 
 **L1 — LinkedIn: SELESAI untuk teks, teruji nyata (6 Des 2026); gambar belum diuji nyata.** OAuth, posting teks/gambar ke profil pribadi. Belum: video, Company Page (butuh persetujuan produk), pembacaan. KP: posting nyata ke akun uji. Hapus posting lewat `delete_post`. Detail dan temuan uji nyata: `docs/platforms/linkedin.md`.
 
-**F1 — Facebook Page dan Threads:** memakai ulang app Meta dan service OAuth yang sama.
+**F1 — Facebook Page dan Threads:**
+
+- **Facebook Page:** kode selesai dan teruji terhadap fixture (OAuth Facebook Login dengan Page Access Token tanpa kedaluwarsa terjadwal, baca profil/post/insights/komentar, publish teks/tautan/foto tunggal/multi-foto/video feed/Reels, dan hapus post). Uji nyata menunggu konfigurasi Facebook Login pada Meta App (`docs/platforms/facebook.md`).
+- **Threads:** memakai ulang app Meta dan service OAuth yang sama (belum dikerjakan).
 
 **T1 — TikTok dan X:**
 

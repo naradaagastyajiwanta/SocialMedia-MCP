@@ -125,3 +125,26 @@ describe("loadConfig: TikTok", () => {
     );
   });
 });
+
+describe("loadConfig: Facebook", () => {
+  const base = { ...valid, PUBLIC_BASE_URL: "https://social.example.com" };
+
+  it("is optional", () => {
+    expect(loadConfig(valid).facebook).toBeUndefined();
+  });
+
+  it("reads Facebook credentials", () => {
+    expect(loadConfig({ ...base, FACEBOOK_APP_ID: "fb", FACEBOOK_APP_SECRET: "fs" })).toMatchObject({
+      facebook: { appId: "fb", appSecret: "fs" },
+    });
+  });
+
+  it("needs appId and appSecret together", () => {
+    expect(() => loadConfig({ ...base, FACEBOOK_APP_ID: "fb" })).toThrow(/FACEBOOK_APP_ID and FACEBOOK_APP_SECRET/);
+    expect(() => loadConfig({ ...base, FACEBOOK_APP_SECRET: "fs" })).toThrow(/FACEBOOK_APP_ID and FACEBOOK_APP_SECRET/);
+  });
+
+  it("needs the public URL", () => {
+    expect(() => loadConfig({ ...valid, FACEBOOK_APP_ID: "fb", FACEBOOK_APP_SECRET: "fs" })).toThrow(/PUBLIC_BASE_URL/);
+  });
+});

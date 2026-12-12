@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "name": "post_media_view",
+      "values": [{ "value": 512 }]
+    },
+    {
+      "name": "post_total_media_view_unique",
+      "values": [{ "value": 410 }]
+    },
+    {
+      "name": "post_clicks",
+      "values": [{ "value": 34 }]
+    },
+    {
+      "name": "post_reactions_by_type_total",
+      "values": [{ "value": { "like": 12, "love": 3 } }]
+    }
+  ]
+}

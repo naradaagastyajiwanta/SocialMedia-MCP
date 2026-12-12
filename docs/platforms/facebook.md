@@ -1,0 +1,53 @@
+# Facebook Pages
+
+Sumber: dokumentasi resmi Meta Graph API — Facebook Login & Pages API (Desember 2026). Versi Graph API yang dipakai: `v27.0` (konstanta `API_VERSION` di `src/platforms/facebook/api.ts`). Kode: `src/platforms/facebook/`. **Status: kode selesai dan teruji terhadap fixture. Uji nyata menunggu konfigurasi Facebook Login & pengujian pada Page nyata.**
+
+## Cakupan: khusus Facebook Page
+
+- Graph API **tidak** mendukung upload ke profil Facebook pribadi; adapter ini ditujukan untuk **Facebook Page** (`/{page-id}/feed`, `/{page-id}/photos`, `/{page-id}/videos`, `/{page-id}/video_reels`).
+- Satu koneksi menyimpan **satu Facebook Page**. Jika pengguna memberi akses ke lebih dari satu Page sekaligus saat OAuth, koneksi ditolak dengan pesan yang menyebut daftar nama Page agar pengguna memilih tepat satu Page (untuk mengelola beberapa Page, hubungkan satu per satu).
+
+## Alur OAuth (diimplementasikan)
+
+1. `connect_account` membuat `state` acak sekali pakai (10 menit) dan mengembalikan URL `https://www.facebook.com/v27.0/dialog/oauth` dengan `auth_type=rerequest`.
+2. Pemilik akun menyetujui dan memilih satu Page; Meta mengarahkan ke `PUBLIC_BASE_URL/oauth/facebook/callback?code=...&state=...`.
+3. Server menukar `code` menjadi User Access Token jangka pendek (`GET /oauth/access_token`), menukarnya menjadi User Access Token jangka panjang 60 hari (`grant_type=fb_exchange_token`), lalu memanggil `GET /me/accounts` untuk mengambil **Page Access Token** beserta metadata Page.
+4. **Masa berlaku token:** Page Access Token yang diturunkan dari User Access Token jangka panjang **tidak memiliki tanggal kedaluwarsa terjadwal (`expiresAt: null`)**. Token tetap dapat dibatalkan kapan saja oleh Meta jika pengguna mengganti password, dicabut perannya di Page, mencabut akses app, atau melewati batas 90 hari data access tanpa aktivitas. Jika token ditolak (`code 190`/`102`), akun perlu dihubungkan ulang dengan `connect_account`.
+
+Scope yang diminta: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_read_user_content`, `read_insights`.
+
+## Cara menyiapkan app di Meta for Developers
+
+Anda dapat memakai ulang **Meta App** yang sama dengan Instagram (atau membuat app baru bertipe **Business**):
+
+1. Buka `developers.facebook.com` → pilih app → tambahkan produk **Facebook Login for Business** (atau **Facebook Login**).
+2. Di pengaturan **Facebook Login → Settings → Valid OAuth Redirect URIs**, daftarkan: `https://social.najworks.com/oauth/facebook/callback` (harus persis sama dengan `PUBLIC_BASE_URL` + `/oauth/facebook/callback`).
+3. Di **App Settings → Basic**, salin **App ID** dan **App Secret** utama Meta App (bukan _Instagram App ID_) ke `.env` sebagai `FACEBOOK_APP_ID` dan `FACEBOOK_APP_SECRET`, lalu jalankan `pm2 restart social-mcp --update-env`.
+4. Selama app berstatus _Development_, hanya akun yang memiliki peran di app (Admin/Developer/Tester) dan memiliki tugas konten (`CREATE_CONTENT` / Admin / Editor) di Page tersebut yang dapat terhubung dan memposting. Untuk akun publik atau Page milik pihak lain, ajukan App Review untuk permission di atas.
+
+## Batas, opsi, dan publikasi (diimplementasikan)
+
+| Jenis Post        | Cara Kerja                                                                                                          | Batas & Opsi                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Teks / Tautan     | `POST /{page-id}/feed` (`message`, opsional `link`)                                                                 | `caption` maks 63.206 karakter; `options.link` hanya tanpa media |
+| Foto tunggal      | `POST /{page-id}/photos` (`url`, `published=true`, `message`)                                                       | URL `https://` publik                                            |
+| Multi-foto (2–10) | Upload tiap foto (`published=false`), lalu `POST /{page-id}/feed` (`attached_media`)                                | Maks 10 gambar; tidak boleh dicampur dengan video                |
+| Video Feed        | `POST graph-video.facebook.com/{page-id}/videos` (`file_url`, `description`, `title`)                               | Default (`options.mode="feed"`), opsional `options.title`        |
+| Video Reel        | `/{page-id}/video_reels`: `start` → `rupload.facebook.com` (`file_url`) → polling `status` → `finish` (`PUBLISHED`) | Gunakan `options.mode="reel"`, opsional `options.share_to_feed`  |
+| Hapus Post        | `DELETE /{post-id}`                                                                                                 | Hanya untuk post yang dipublikasikan melalui server ini          |
+
+- Semua panggilan publikasi akhir (`feed`, foto tunggal, `videos`, `video_reels` `finish`) **tidak pernah di-retry otomatis**. Jika terjadi kegagalan jaringan saat langkah akhir, pesan error meminta memeriksa Page terlebih dahulu sebelum mengulang.
+
+## Membaca Data & Perubahan Insights 2026
+
+- **Profil (`get_profile_stats`):** `GET /{page-id}?fields=id,name,username,category,followers_count,fan_count`.
+- **Daftar Post (`list_posts`):** `GET /{page-id}/posts` dengan ringkasan likes & comments.
+- **Insights (`get_post_insights`):** Memakai metrik generasi baru (`post_media_view`, `post_total_media_view_unique`, `post_clicks`, `post_reactions_by_type_total`), karena metrik lama seperti `post_impressions` dan `post_impressions_unique` telah dideprekasi Meta pada pertengahan 2026. Jika permintaan gabungan ditolak karena salah satu metrik tidak tersedia (misalnya pada post teks saja atau Page kecil), adapter mencoba tiap metrik satu per satu.
+- **Komentar (`list_comments`):** `GET /{post-id}/comments?fields=id,message,created_time,from{name}`.
+
+## Hasil uji nyata (belum dijalankan)
+
+- [ ] OAuth Facebook Login → `fb_exchange_token` → `/me/accounts` pada Page uji.
+- [ ] Baca profil Page (`get_profile_stats`), daftar post (`list_posts`), insights (`get_post_insights`), dan komentar (`list_comments`).
+- [ ] Publish post teks, foto tunggal, multi-foto, video feed, dan Reel (`mode="reel"`).
+- [ ] Hapus post uji lewat `delete_post`.
