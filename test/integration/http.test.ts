@@ -44,7 +44,7 @@ describe("HTTP app", () => {
 
   it("serves public landing, terms and privacy pages with strict CSP", async () => {
     for (const [path, heading] of [
-      ["/", "Clipper Jiwan"],
+      ["/", "SocialMedia-MCP"],
       ["/terms", "Terms of Service"],
       ["/privacy", "Privacy Policy"],
     ] as const) {
@@ -55,5 +55,27 @@ describe("HTTP app", () => {
       expect(await res.text()).toContain(heading);
     }
     expect((await fetch(`${base}/unknown`)).status).toBe(404);
+  });
+
+  it("renders custom branding and escapes HTML on public pages", async () => {
+    const branded = createApp(
+      testContext([], {
+        appName: "My Studio <Demo>",
+        publicBaseUrl: "https://social.example.com",
+        contactEmail: "ops@example.com",
+      }),
+      TOKEN,
+    ).listen(0, "127.0.0.1");
+    await new Promise((r) => branded.once("listening", r));
+    const brandedBase = `http://127.0.0.1:${(branded.address() as AddressInfo).port}`;
+    try {
+      const home = await (await fetch(`${brandedBase}/`)).text();
+      expect(home).toContain("My Studio &lt;Demo&gt;");
+      expect(home).toContain("<code>social.example.com</code>");
+      const privacy = await (await fetch(`${brandedBase}/privacy`)).text();
+      expect(privacy).toContain('href="mailto:ops@example.com"');
+    } finally {
+      branded.close();
+    }
   });
 });

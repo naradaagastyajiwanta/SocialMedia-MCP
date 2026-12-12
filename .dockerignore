@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+node_modules
+dist
+coverage
+data
+backups
+*.db
+*.db-*
+*.log
+docs
+test

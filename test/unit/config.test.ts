@@ -6,7 +6,19 @@ const valid = { MCP_PATH_TOKEN: "t".repeat(32), TOKEN_ENC_KEY: newKey() };
 
 describe("loadConfig", () => {
   it("applies defaults", () => {
-    expect(loadConfig(valid)).toMatchObject({ port: 8794, host: "127.0.0.1", dbPath: "social.db" });
+    expect(loadConfig(valid)).toMatchObject({
+      port: 8794,
+      host: "127.0.0.1",
+      dbPath: "social.db",
+      appName: "SocialMedia-MCP",
+    });
+  });
+
+  it("reads optional branding overrides", () => {
+    expect(loadConfig({ ...valid, APP_NAME: "My Brand", CONTACT_EMAIL: "ops@example.com" })).toMatchObject({
+      appName: "My Brand",
+      contactEmail: "ops@example.com",
+    });
   });
 
   it("reads overrides and coerces the port", () => {

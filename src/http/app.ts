@@ -24,9 +24,9 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
       })
       .send(html);
   };
-  app.get("/", (_req, res) => sendHtml(res, homePage()));
-  app.get("/terms", (_req, res) => sendHtml(res, termsPage()));
-  app.get("/privacy", (_req, res) => sendHtml(res, privacyPage()));
+  app.get("/", (_req, res) => sendHtml(res, homePage(ctx.branding)));
+  app.get("/terms", (_req, res) => sendHtml(res, termsPage(ctx.branding)));
+  app.get("/privacy", (_req, res) => sendHtml(res, privacyPage(ctx.branding)));
 
   app.all("/mcp/:token", async (req, res) => {
     if (!isValidToken(String(req.params["token"]), pathToken)) return void res.status(404).send("Not found");

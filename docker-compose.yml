@@ -1,0 +1,17 @@
+services:
+  social-mcp:
+    build: .
+    container_name: social-mcp
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SOCIAL_MCP_HOST: 0.0.0.0
+      SOCIAL_MCP_DB: /app/data/social.db
+      SOCIAL_MCP_MEDIA_DIR: /app/data/media
+    ports:
+      - "127.0.0.1:${SOCIAL_MCP_PORT:-8794}:8794"
+    volumes:
+      - social_mcp_data:/app/data
+
+volumes:
+  social_mcp_data:

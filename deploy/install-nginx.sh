@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # nginx + TLS setup for social-mcp. Safe to run again after the template changes. Run with sudo:
-#   sudo CERTBOT_EMAIL=you@example.com bash deploy/install-nginx.sh
-# Prerequisite: a DNS record for social.najworks.com pointing at this server (Cloudflare, DNS only or proxied).
+#   sudo CERTBOT_EMAIL=you@example.com bash deploy/install-nginx.sh <your-domain>
+# Prerequisite: a DNS record for <your-domain> pointing at this server.
 set -euo pipefail
-DOMAIN="${1:-social.najworks.com}"
-SRC="$(cd "$(dirname "$0")" && pwd)/nginx.social.najworks.com.conf"
+DOMAIN="${1:?Usage: sudo CERTBOT_EMAIL=you@example.com bash deploy/install-nginx.sh <your-domain>}"
+SRC="$(cd "$(dirname "$0")" && pwd)/nginx.conf.example"
 DEST="/etc/nginx/sites-available/${DOMAIN}.conf"
 BACKUP=""
 
@@ -20,7 +20,7 @@ rollback() {
 trap rollback ERR
 
 install -m 644 "$SRC" "$DEST"
-sed -i "s/social\.najworks\.com/${DOMAIN}/g" "$DEST"
+sed -i "s/social\.example\.com/${DOMAIN}/g" "$DEST"
 ln -sf "$DEST" "/etc/nginx/sites-enabled/${DOMAIN}.conf"
 nginx -t
 systemctl reload nginx

@@ -1,13 +1,13 @@
-# Template. `certbot --nginx -d social.najworks.com` adds the 443/SSL blocks, like the other sites here.
+# Template. `certbot --nginx -d social.example.com` adds the 443/SSL blocks.
 server {
-    server_name social.najworks.com;
+    server_name social.example.com;
     listen 80;
     listen [::]:80;
 
     client_max_body_size 5M;
 
-    # Only the MCP endpoint, the OAuth callback and the health check are exposed.
-    location ~ ^/mcp/[A-Za-z0-9]+$ {
+    # Only the MCP endpoint, OAuth callbacks, temporary media endpoints, public legal pages, and health check are exposed.
+    location ~ ^/mcp/[A-Za-z0-9_-]+$ {
         proxy_pass http://127.0.0.1:8794;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

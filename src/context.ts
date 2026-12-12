@@ -23,7 +23,7 @@ export function createContext(
     Config,
     "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok" | "facebook"
   > &
-    Partial<Pick<Config, "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds">>,
+    Partial<Pick<Config, "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds" | "appName" | "contactEmail">>,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {
   const logger = overrides.logger ?? createLogger();
@@ -46,6 +46,11 @@ export function createContext(
   const tokens = createTokenService({ accounts, adapters, audit, logger });
   return {
     logger,
+    branding: {
+      appName: config.appName ?? "SocialMedia-MCP",
+      ...(config.publicBaseUrl && { publicBaseUrl: config.publicBaseUrl }),
+      ...(config.contactEmail && { contactEmail: config.contactEmail }),
+    },
     accounts,
     drafts,
     audit,

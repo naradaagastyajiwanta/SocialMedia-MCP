@@ -21,7 +21,7 @@ Migrasi hanya maju; cadangkan DB sebelum rilis yang menambah migrasi (`node scri
 ## Memasang domain (sekali, perlu sudo + DNS)
 
 1. Buat record DNS `social.najworks.com` (A ke IP server, atau CNAME sesuai pola domain lain).
-2. `sudo CERTBOT_EMAIL=<email> bash deploy/install-nginx.sh` (memasang konfigurasi nginx, lalu sertifikat TLS). Aman dijalankan ulang setelah template berubah: skrip membuat cadangan konfigurasi lama, memakai ulang sertifikat yang ada, dan mengembalikan konfigurasi lama bila `nginx -t` gagal.
+2. `sudo CERTBOT_EMAIL=<email> bash deploy/install-nginx.sh social.najworks.com` (memasang konfigurasi nginx, lalu sertifikat TLS). Aman dijalankan ulang setelah template berubah: skrip membuat cadangan konfigurasi lama, memakai ulang sertifikat yang ada, dan mengembalikan konfigurasi lama bila `nginx -t` gagal.
 3. Cek `curl -s https://social.najworks.com/healthz` → `ok`.
 4. Di claude.ai tambahkan custom connector dengan URL `https://social.najworks.com/mcp/<MCP_PATH_TOKEN>`.
 

@@ -11,6 +11,8 @@ const schema = z.object({
   SOCIAL_MCP_MEDIA_DIR: z.string().default("data/media"),
   SOCIAL_MCP_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(2000).default(300),
   SOCIAL_MCP_MEDIA_KEEP_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  APP_NAME: z.string().min(1).max(80).default("SocialMedia-MCP"),
+  CONTACT_EMAIL: z.string().min(3).max(200).optional(),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
@@ -34,6 +36,8 @@ export interface Config {
   mediaKeepSeconds: number;
   /** Public https origin, used to build OAuth redirect URIs. */
   publicBaseUrl?: string;
+  appName: string;
+  contactEmail?: string;
   instagram?: { appId: string; appSecret: string };
   youtube?: { clientId: string; clientSecret: string };
   linkedin?: { clientId: string; clientSecret: string };
@@ -111,6 +115,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     mediaMaxBytes: v.SOCIAL_MCP_MEDIA_MAX_MB * 1048576,
     mediaKeepSeconds: v.SOCIAL_MCP_MEDIA_KEEP_HOURS * 3600,
     ...(v.PUBLIC_BASE_URL && { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") }),
+    appName: v.APP_NAME,
+    ...(v.CONTACT_EMAIL && { contactEmail: v.CONTACT_EMAIL }),
     ...(instagram && { instagram: { appId: instagram.id, appSecret: instagram.secret } }),
     ...(youtube && { youtube: { clientId: youtube.id, clientSecret: youtube.secret } }),
     ...(linkedin && { linkedin: { clientId: linkedin.id, clientSecret: linkedin.secret } }),
