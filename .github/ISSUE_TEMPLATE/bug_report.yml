@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in SocialMedia-MCP
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste tokens, secrets, `.env` contents, or your full `/mcp/<MCP_PATH_TOKEN>` URL!**
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Affected Area / Platform
+      options:
+        - Core / HTTP / MCP Server
+        - Setup / Docker / Deployment
+        - Instagram
+        - Facebook Pages
+        - YouTube
+        - LinkedIn
+        - TikTok
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Call tool ...
+        2. Observed error ...
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Node.js version or Docker, and MCP client (Claude.ai, Claude Code, Cursor, etc.).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs or Error Message
+      description: Paste only redacted error codes/messages (check carefully for tokens or secrets).
+      render: text

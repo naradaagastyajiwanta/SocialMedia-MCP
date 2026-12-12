@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new platform adapter, MCP tool, or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the tool, platform capability, or behavior you'd like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Official API Docs (if proposing a platform feature)
+      description: Links to official platform API documentation, scopes, and rate limits.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or alternative approaches you've tried.
