@@ -105,13 +105,13 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
     if (!code || !state)
       return void res.status(400).send(oauthPage("Invalid request", "This link is missing information."));
     try {
-      const account = await ctx.oauthService.complete(String(req.params["platform"]), state, code);
-      res.send(
-        oauthPage(
-          "Account connected",
-          `${account.platform} ${account.handle} is now connected. You can close this tab and return to Claude.`,
-        ),
-      );
+      const connected = await ctx.oauthService.completeAll(String(req.params["platform"]), state, code);
+      const first = connected[0]!;
+      const detail =
+        connected.length === 1
+          ? `${first.platform} ${first.handle} is now connected. You can close this tab and return to Claude.`
+          : `Connected ${connected.length} ${first.platform} accounts (${connected.map((a) => a.handle).join(", ")}). You can close this tab and return to Claude.`;
+      res.send(oauthPage("Account connected", detail));
     } catch (e) {
       const err = toAppError(e);
       if (err.code === "INTERNAL") ctx.logger.error("oauth callback failed", { error: e });

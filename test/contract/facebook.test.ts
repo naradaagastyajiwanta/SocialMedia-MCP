@@ -71,14 +71,16 @@ describe("facebook OAuth", () => {
       "GET /oauth/access_token": [{ body: fixture("facebook", "token") }, { body: fixture("facebook", "long-token") }],
       "GET /me/accounts": { body: fixture("facebook", "accounts-single") },
     });
-    const acc = await auth.completeAuthorization("CODE");
-    expect(acc).toMatchObject({
-      externalId: PAGE,
-      handle: "@najworks.studio",
-      accessToken: "PAGE_ACCESS_TOKEN",
-      expiresAt: null,
-      meta: { pageId: PAGE, name: "Najworks Studio", username: "najworks.studio", category: "Media" },
-    });
+    const accounts = await auth.completeAuthorizationAll!("CODE");
+    expect(accounts).toEqual([
+      {
+        externalId: PAGE,
+        handle: "@najworks.studio",
+        accessToken: "PAGE_ACCESS_TOKEN",
+        expiresAt: null,
+        meta: { pageId: PAGE, name: "Najworks Studio", username: "najworks.studio", category: "Media" },
+      },
+    ]);
     expect(f.calls[0]!.query.get("code")).toBe("CODE");
     expect(f.calls[1]!.query.get("grant_type")).toBe("fb_exchange_token");
     expect(f.calls[1]!.query.get("fb_exchange_token")).toBe("SHORT_USER_TOKEN");
@@ -90,21 +92,34 @@ describe("facebook OAuth", () => {
       "GET /oauth/access_token": [{ body: fixture("facebook", "token") }, { body: fixture("facebook", "long-token") }],
       "GET /me/accounts": { body: fixture("facebook", "accounts-empty") },
     });
-    await expect(auth.completeAuthorization("CODE")).rejects.toMatchObject({
+    await expect(auth.completeAuthorizationAll!("CODE")).rejects.toMatchObject({
       code: "INVALID_INPUT",
       message: expect.stringMatching(/No Facebook Page/),
     });
   });
 
-  it("rejects when multiple Pages are granted and lists their names", async () => {
+  it("connects all granted Pages when multiple Pages are returned", async () => {
     const { auth } = setup({
       "GET /oauth/access_token": [{ body: fixture("facebook", "token") }, { body: fixture("facebook", "long-token") }],
       "GET /me/accounts": { body: fixture("facebook", "accounts-multiple") },
     });
-    await expect(auth.completeAuthorization("CODE")).rejects.toMatchObject({
-      code: "INVALID_INPUT",
-      message: expect.stringMatching(/Page One, Page Two/),
-    });
+    const accounts = await auth.completeAuthorizationAll!("CODE");
+    expect(accounts).toEqual([
+      {
+        externalId: "10000000000000001",
+        handle: "Page One",
+        accessToken: "PAGE_TOKEN_1",
+        expiresAt: null,
+        meta: { pageId: "10000000000000001", name: "Page One", username: null, category: null },
+      },
+      {
+        externalId: "10000000000000002",
+        handle: "Page Two",
+        accessToken: "PAGE_TOKEN_2",
+        expiresAt: null,
+        meta: { pageId: "10000000000000002", name: "Page Two", username: null, category: null },
+      },
+    ]);
   });
 
   it("rejects refresh with AUTH_EXPIRED", async () => {

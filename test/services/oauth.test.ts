@@ -113,6 +113,25 @@ describe("oauthService.begin / complete", () => {
     await expect(ctx.oauthService.complete("instagram", state, "X")).rejects.toThrow("bad code");
     await expect(ctx.oauthService.complete("instagram", state, "X")).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
+
+  it("completeAll saves and audits multiple accounts in one authorization", async () => {
+    const { ctx } = setup(
+      fakeAuth({
+        completeAuthorizationAll: () =>
+          Promise.resolve([
+            { externalId: "p1", handle: "Page One", accessToken: "t1", expiresAt: null, meta: {} },
+            { externalId: "p2", handle: "Page Two", accessToken: "t2", expiresAt: null, meta: {} },
+          ]),
+      }),
+    );
+    const state = stateOf(ctx.oauthService.begin("instagram").authorizeUrl);
+    const saved = await ctx.oauthService.completeAll("instagram", state, "CODE");
+    expect(saved.map((a) => a.handle)).toEqual(["Page One", "Page Two"]);
+    expect(ctx.accounts.list()).toHaveLength(2);
+    expect(ctx.accounts.getAccessToken(saved[0]!.id)).toBe("t1");
+    expect(ctx.accounts.getAccessToken(saved[1]!.id)).toBe("t2");
+    expect(ctx.audit.recent().filter((e) => e.action === "connect_account")).toHaveLength(2);
+  });
 });
 
 describe("oauthService.refreshExpiring", () => {

@@ -5,6 +5,7 @@ import { createApp } from "../../src/http/app.js";
 import { fakeAdapter, testContext } from "../helpers/context.js";
 
 let failWith: Error | undefined;
+let multiAccounts = false;
 const ctx = testContext([
   fakeAdapter("instagram", undefined, undefined, {
     auth: {
@@ -13,6 +14,15 @@ const ctx = testContext([
         failWith
           ? Promise.reject(failWith)
           : Promise.resolve({ externalId: "7", handle: "@ok", accessToken: "t", expiresAt: null, meta: {} }),
+      completeAuthorizationAll: () =>
+        failWith
+          ? Promise.reject(failWith)
+          : multiAccounts
+            ? Promise.resolve([
+                { externalId: "p1", handle: "Page One", accessToken: "t1", expiresAt: null, meta: {} },
+                { externalId: "p2", handle: "Page Two", accessToken: "t2", expiresAt: null, meta: {} },
+              ])
+            : Promise.resolve([{ externalId: "7", handle: "@ok", accessToken: "t", expiresAt: null, meta: {} }]),
       refresh: () => Promise.reject(new Error("unused")),
     },
   }),
@@ -82,5 +92,16 @@ describe("OAuth callback", () => {
     const body = await (await callback(`code=C&state=${newState()}`)).text();
     expect(body).not.toContain("hunter2");
     expect(body).toContain("Unexpected internal error");
+  });
+
+  it("lists all connected accounts when multiple accounts are returned", async () => {
+    failWith = undefined;
+    multiAccounts = true;
+    const res = await callback(`code=C&state=${newState()}`);
+    multiAccounts = false;
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("Connected 2 instagram accounts (Page One, Page Two)");
+    expect(ctx.accounts.list().map((a) => a.handle)).toEqual(expect.arrayContaining(["Page One", "Page Two"]));
   });
 });

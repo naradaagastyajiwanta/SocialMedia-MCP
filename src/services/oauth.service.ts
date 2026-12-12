@@ -39,7 +39,7 @@ export function createOAuthService({ accounts, states, audit, adapters, logger }
     },
 
     /** Step 2: called by the OAuth callback. Rejects unknown, reused or expired state. */
-    async complete(platform: string, state: string, code: string): Promise<Account> {
+    async completeAll(platform: string, state: string, code: string): Promise<Account[]> {
       const auth = authOf(platform);
       if (!states.consume(state, platform)) {
         throw new AppError(
@@ -47,18 +47,32 @@ export function createOAuthService({ accounts, states, audit, adapters, logger }
           "This connection link is invalid or expired. Start again with connect_account.",
         );
       }
-      const connected = await auth.completeAuthorization(code);
-      const id = accounts.save({
-        platform,
-        handle: connected.handle,
-        externalId: connected.externalId,
-        accessToken: connected.accessToken,
-        ...(connected.refreshToken && { refreshToken: connected.refreshToken }),
-        ...(connected.expiresAt !== null && { expiresAt: connected.expiresAt }),
-        meta: connected.meta,
-      });
-      audit.record("connect_account", { id, platform, handle: connected.handle });
-      return accounts.get(id) as Account;
+      const list = auth.completeAuthorizationAll
+        ? await auth.completeAuthorizationAll(code)
+        : [await auth.completeAuthorization(code)];
+      if (list.length === 0) {
+        throw new AppError("INVALID_INPUT", `No ${platform} account was returned during authorization.`);
+      }
+      const saved: Account[] = [];
+      for (const connected of list) {
+        const id = accounts.save({
+          platform,
+          handle: connected.handle,
+          externalId: connected.externalId,
+          accessToken: connected.accessToken,
+          ...(connected.refreshToken && { refreshToken: connected.refreshToken }),
+          ...(connected.expiresAt !== null && { expiresAt: connected.expiresAt }),
+          meta: connected.meta,
+        });
+        audit.record("connect_account", { id, platform, handle: connected.handle });
+        saved.push(accounts.get(id) as Account);
+      }
+      return saved;
+    },
+
+    async complete(platform: string, state: string, code: string): Promise<Account> {
+      const [first] = await this.completeAll(platform, state, code);
+      return first as Account;
     },
 
     /** Refreshes tokens that are about to expire (per-platform window, default one week). A failure on one account never stops the others. */

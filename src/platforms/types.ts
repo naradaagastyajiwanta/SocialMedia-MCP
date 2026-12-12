@@ -56,6 +56,7 @@ export interface PlatformReader {
 export interface PlatformAuth {
   authorizeUrl(state: string): string;
   completeAuthorization(code: string): Promise<ConnectedAccount>;
+  completeAuthorizationAll?(code: string): Promise<ConnectedAccount[]>;
   refresh(tokens: StoredTokens): Promise<RefreshedToken>;
   /**
    * Refresh in the background when the token expires within this many seconds. Default 7 days.

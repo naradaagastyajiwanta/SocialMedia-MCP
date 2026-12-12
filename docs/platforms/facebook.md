@@ -5,7 +5,7 @@ Sumber: dokumentasi resmi Meta Graph API — Facebook Login & Pages API (Desembe
 ## Cakupan: khusus Facebook Page
 
 - Graph API **tidak** mendukung upload ke profil Facebook pribadi; adapter ini ditujukan untuk **Facebook Page** (`/{page-id}/feed`, `/{page-id}/photos`, `/{page-id}/videos`, `/{page-id}/video_reels`).
-- Satu koneksi menyimpan **satu Facebook Page**. Jika pengguna memberi akses ke lebih dari satu Page sekaligus saat OAuth, koneksi ditolak dengan pesan yang menyebut daftar nama Page agar pengguna memilih tepat satu Page (untuk mengelola beberapa Page, hubungkan satu per satu).
+- Semua Facebook Page yang diberi akses saat OAuth akan disimpan sebagai akun terpisah di `list_accounts` dengan token Page masing-masing. Page yang tidak diperlukan bisa dihapus kapan saja lewat `disconnect_account`.
 
 ## Alur OAuth (diimplementasikan)
 
