@@ -1,6 +1,6 @@
 # Facebook Pages
 
-Sumber: dokumentasi resmi Meta Graph API — Facebook Login & Pages API (Desember 2026). Versi Graph API yang dipakai: `v27.0` (konstanta `API_VERSION` di `src/platforms/facebook/api.ts`). Kode: `src/platforms/facebook/`. **Status: kode selesai dan teruji terhadap fixture. Uji nyata menunggu konfigurasi Facebook Login & pengujian pada Page nyata.**
+Sumber: dokumentasi resmi Meta Graph API — Facebook Login & Pages API (Desember 2026). Versi Graph API yang dipakai: `v27.0` (konstanta `API_VERSION` di `src/platforms/facebook/api.ts`). Kode: `src/platforms/facebook/`. **Status: teruji nyata untuk OAuth, baca data, publish teks, dan delete (12 Des 2026); upload foto, video feed, dan Reel belum diuji nyata.**
 
 ## Cakupan: khusus Facebook Page
 
@@ -45,9 +45,14 @@ Anda dapat memakai ulang **Meta App** yang sama dengan Instagram (atau membuat a
 - **Insights (`get_post_insights`):** Memakai metrik generasi baru (`post_media_view`, `post_total_media_view_unique`, `post_clicks`, `post_reactions_by_type_total`), karena metrik lama seperti `post_impressions` dan `post_impressions_unique` telah dideprekasi Meta pada pertengahan 2026. Jika permintaan gabungan ditolak karena salah satu metrik tidak tersedia (misalnya pada post teks saja atau Page kecil), adapter mencoba tiap metrik satu per satu.
 - **Komentar (`list_comments`):** `GET /{post-id}/comments?fields=id,message,created_time,from{name}`.
 
-## Hasil uji nyata (belum dijalankan)
+## Hasil uji nyata (12 Des 2026, Page "Narada Agastya Jiwanta")
 
-- [ ] OAuth Facebook Login → `fb_exchange_token` → `/me/accounts` pada Page uji.
-- [ ] Baca profil Page (`get_profile_stats`), daftar post (`list_posts`), insights (`get_post_insights`), dan komentar (`list_comments`).
-- [ ] Publish post teks, foto tunggal, multi-foto, video feed, dan Reel (`mode="reel"`).
-- [ ] Hapus post uji lewat `delete_post`.
+Terbukti dengan Page nyata:
+
+- [x] OAuth Facebook Login → `fb_exchange_token` → `/me/accounts` (mendukung multi-Page dalam satu callback, token Page disimpan dengan `expiresAt: null`). Catatan: di Meta App Dashboard → Use cases ("Manage everything on your Page"), permission `pages_manage_posts`, `pages_read_user_content`, dan `read_insights` wajib ditambahkan/diaktifkan terlebih dahulu agar tidak ditolak `Invalid Scopes`.
+- [x] Baca profil Page (`get_profile_stats`), daftar post (`list_posts`), insights (`get_post_insights`: `post_media_view`, `post_total_media_view_unique`, `post_clicks`), dan komentar (`list_comments` kosong tanpa error).
+- [x] Publish post teks (`POST /{page-id}/feed`) dan hapus post uji (`DELETE /{post-id}` via `delete_post` dua langkah).
+
+Belum diuji nyata:
+
+- [ ] Foto tunggal, multi-foto (`attached_media`), video feed (`graph-video.facebook.com`), dan Reel (`mode="reel"`).

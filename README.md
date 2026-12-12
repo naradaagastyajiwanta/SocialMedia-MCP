@@ -35,14 +35,14 @@ A self-hosted [Model Context Protocol](https://modelcontextprotocol.io) server t
 
 All three platforms were tested end to end against real accounts. Status of each capability:
 
-| Capability              | Instagram                      | Facebook (Page)                 | YouTube          | LinkedIn (profile)         | TikTok                                     |
-| ----------------------- | ------------------------------ | ------------------------------- | ---------------- | -------------------------- | ------------------------------------------ |
-| Connect (OAuth)         | ✅                             | ⚠️                              | ✅               | ✅                         | ⚠️                                         |
-| Profile, posts, metrics | ✅                             | ⚠️                              | ✅               | ❌ not offered by the API  | ⚠️                                         |
-| Comments                | ✅                             | ⚠️                              | ✅               | ❌                         | ❌ not offered by the API                  |
-| Publish                 | ✅ image · ⚠️ carousel, Reels  | ⚠️ text, photo(s), video, Reels | ✅ video         | ✅ text, video · ⚠️ images | ⚠️ video (direct / inbox)                  |
-| Delete                  | ❌ not offered by the API      | ⚠️                              | ✅               | ✅                         | ❌ not offered by the API                  |
-| Token lifetime          | 60 days, renewed automatically | non-expiring page token         | refreshed on use | 60 days, reconnect after   | 24h access, 365d rotating refresh (on use) |
+| Capability              | Instagram                      | Facebook (Page)                     | YouTube          | LinkedIn (profile)         | TikTok                                     |
+| ----------------------- | ------------------------------ | ----------------------------------- | ---------------- | -------------------------- | ------------------------------------------ |
+| Connect (OAuth)         | ✅                             | ✅                                  | ✅               | ✅                         | ⚠️                                         |
+| Profile, posts, metrics | ✅                             | ✅                                  | ✅               | ❌ not offered by the API  | ⚠️                                         |
+| Comments                | ✅                             | ✅                                  | ✅               | ❌                         | ❌ not offered by the API                  |
+| Publish                 | ✅ image · ⚠️ carousel, Reels  | ✅ text · ⚠️ photo(s), video, Reels | ✅ video         | ✅ text, video · ⚠️ images | ⚠️ video (direct / inbox)                  |
+| Delete                  | ❌ not offered by the API      | ✅                                  | ✅               | ✅                         | ❌ not offered by the API                  |
+| Token lifetime          | 60 days, renewed automatically | non-expiring page token             | refreshed on use | 60 days, reconnect after   | 24h access, 365d rotating refresh (on use) |
 
 ✅ verified live · ⚠️ implemented and covered by tests, not yet verified live. Per-platform notes, limits and findings: [`docs/platforms/`](docs/platforms/).
 

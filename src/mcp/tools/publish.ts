@@ -22,7 +22,7 @@ export function registerPublishTools(server: McpServer, ctx: AppContext): void {
     "delete_post",
     {
       description:
-        "Delete a post that was published through this server (LinkedIn, YouTube). This is public and CANNOT be undone. " +
+        "Delete a post that was published through this server (Facebook, LinkedIn, YouTube). This is public and CANNOT be undone. " +
         "Call first with confirm=false to get a preview, show it to the user, and call with confirm=true only after they approve.",
       inputSchema: z.object({
         draft_id: z.string().describe("The draft whose published post should be deleted"),
