@@ -525,6 +525,6 @@ Contributions, bug reports, and new platform adapters are welcome!
 
 <div align="center">
 
-Licensed under the [MIT License](LICENSE).
+Built by **NAJ** · Licensed under the [MIT License](LICENSE).
 
 </div>
