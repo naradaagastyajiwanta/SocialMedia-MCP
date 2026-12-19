@@ -125,6 +125,24 @@ export function createInstagramApi(opts: InstagramApiOptions = {}) {
       );
     },
 
+    /** Posts a top-level comment on a media object. NEVER retried to avoid duplicate comments. */
+    async createComment(token: string, mediaId: string, message: string) {
+      return parse(
+        schema.idOnly,
+        await post(`${GRAPH}/${mediaId}/comments`, { message, access_token: token }),
+        "create comment",
+      );
+    },
+
+    /** Replies to an existing comment. NEVER retried to avoid duplicate replies. */
+    async replyComment(token: string, commentId: string, message: string) {
+      return parse(
+        schema.idOnly,
+        await post(`${GRAPH}/${commentId}/replies`, { message, access_token: token }),
+        "reply comment",
+      );
+    },
+
     async permalink(token: string, mediaId: string) {
       return parse(
         schema.permalink,

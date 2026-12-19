@@ -1,6 +1,7 @@
 import type {
   Account,
   CommentItem,
+  CommentResult,
   ConnectedAccount,
   Draft,
   DraftContent,
@@ -24,6 +25,30 @@ export interface RemoveInput {
   accessToken: string;
 }
 
+export interface CreateCommentInput {
+  account: Account;
+  postId: string;
+  text: string;
+  accessToken: string;
+}
+
+export interface ReplyCommentInput {
+  account: Account;
+  commentId: string;
+  text: string;
+  accessToken: string;
+}
+
+/** Optional capability: post top-level comments and replies. Calls must never auto-retry. */
+export interface PlatformComments {
+  /** Returns human-readable problems (empty = valid). Runs before preview and send. */
+  validate(text: string): string[];
+  validatePostId?(postId: string): string | undefined;
+  validateCommentId?(commentId: string): string | undefined;
+  createComment(input: CreateCommentInput): Promise<CommentResult>;
+  replyComment(input: ReplyCommentInput): Promise<CommentResult>;
+}
+
 /**
  * One adapter per platform. Only `src/platforms/<name>/` may know that platform's endpoints and quirks.
  * `publish` must never retry by itself: a repeated call could create a duplicate public post.
@@ -37,6 +62,7 @@ export interface PlatformAdapter {
   remove?(input: RemoveInput): Promise<void>;
   readonly read?: PlatformReader;
   readonly auth?: PlatformAuth;
+  readonly comments?: PlatformComments;
 }
 
 export interface ReadContext {

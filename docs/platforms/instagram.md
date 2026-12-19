@@ -51,6 +51,8 @@ Scope yang diminta: `instagram_business_basic`, `instagram_business_content_publ
 | Daftar posting   | `GET /me/media?fields=id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count` |
 | Insights         | `GET /<media-id>/insights?metric=...`                                                                         |
 | Komentar         | `GET /<media-id>/comments?fields=id,text,timestamp,username`                                                  |
+| Buat komentar    | `POST /<media-id>/comments` (`message`) — **tidak pernah di-retry**                                           |
+| Balas komentar   | `POST /<comment-id>/replies` (`message`) — **tidak pernah di-retry**                                          |
 | Buat container   | `POST /<IG_ID>/media`                                                                                         |
 | Status container | `GET /<container-id>?fields=status_code,status`                                                               |
 | Publikasikan     | `POST /<IG_ID>/media_publish` (`creation_id`) — **tidak pernah di-retry**                                     |
@@ -78,3 +80,4 @@ Belum diuji nyata:
 - [ ] Refresh token pada token yang berumur >24 jam.
 - [ ] Batas hashtag 30 dan caption 2.200 pada kenyataan.
 - [ ] Insights untuk jenis media selain feed (Reels, Stories).
+- [ ] Posting komentar (`create_comment`) dan balas komentar (`reply_comment`).

@@ -2,6 +2,7 @@ import { AppError } from "../../core/errors.js";
 import type { PlatformAdapter } from "../types.js";
 import { createFacebookApi } from "./api.js";
 import { createFacebookAuth, type FacebookAuthConfig } from "./auth.js";
+import { createFacebookComments } from "./comments.js";
 import { DEFAULT_TUNING, publishToFacebook, removeFromFacebook, type PublishTuning } from "./publish.js";
 import { createFacebookReader } from "./read.js";
 import { validateFacebook } from "./validate.js";
@@ -25,6 +26,7 @@ export function createFacebookAdapter(opts: FacebookAdapterOptions): PlatformAda
     remove: ({ postId, accessToken }) => removeFromFacebook(api, accessToken, postId),
     read: createFacebookReader(api),
     auth: createFacebookAuth(api, opts),
+    comments: createFacebookComments(api),
   };
 }
 

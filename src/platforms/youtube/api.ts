@@ -126,6 +126,28 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
       return parse(schema.commentThreads, await get("commentThreads", token, params), "comments");
     },
 
+    /** Posts a top-level comment on a video (50 quota units). NEVER retried. */
+    async insertCommentThread(token: string, videoId: string, textOriginal: string) {
+      const raw = await httpJson(`${API}/commentThreads?part=snippet`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({ snippet: { videoId, topLevelComment: { snippet: { textOriginal } } } }),
+        headers: { ...bearer(token), "content-type": "application/json; charset=UTF-8" },
+      });
+      return parse(schema.createdCommentThread, raw, "create comment");
+    },
+
+    /** Replies to an existing comment (50 quota units). NEVER retried. */
+    async insertCommentReply(token: string, parentId: string, textOriginal: string) {
+      const raw = await httpJson(`${API}/comments?part=snippet`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({ snippet: { parentId, textOriginal } }),
+        headers: { ...bearer(token), "content-type": "application/json; charset=UTF-8" },
+      });
+      return parse(schema.createdComment, raw, "reply comment");
+    },
+
     /** Deletes a video (50 quota units). Answers 204. */
     async deleteVideo(token: string, id: string): Promise<void> {
       await httpRequest(`${API}/videos?${new URLSearchParams({ id })}`, {

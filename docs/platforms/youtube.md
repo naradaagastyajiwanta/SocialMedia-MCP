@@ -33,6 +33,12 @@ Alur resumable: unduh video (HTTPS publik, maks 200 MB, lihat `src/core/media-do
 
 `channels` (profil, subscriber; bisa tersembunyi), `playlistItems` pada playlist uploads → `videos` (statistik), `commentThreads`. Angka dari Google berupa string dan diubah menjadi number. Metrik per video = views, likes, comments dari `statistics`. **Analytics mendalam (YouTube Analytics API: watch time, retensi) belum dibuat.**
 
+## Komentar (diimplementasikan)
+
+- **Buat komentar (`create_comment`):** `POST youtube/v3/commentThreads?part=snippet` (`snippet.videoId`, `snippet.topLevelComment.snippet.textOriginal`).
+- **Balas komentar (`reply_comment`):** `POST youtube/v3/comments?part=snippet` (`snippet.parentId`, `snippet.textOriginal`).
+- Keduanya memakai scope `youtube.force-ssl` yang sudah diminta (tidak perlu reconnect), memakan **50 unit kuota** per panggilan, memakai konfirmasi dua langkah, dan **tidak pernah di-retry otomatis**.
+
 ## Kuota dan kebijakan: hal yang perlu diverifikasi
 
 Rencana awal saya menyebut biaya upload 1600 unit dan "proyek belum diaudit dipaksa privat". **Dokumentasi terbaru tidak lagi mendukung dua klaim itu apa adanya.** Karena itu kode tidak bergantung pada angka kuota: ia hanya memetakan error `quotaExceeded` dkk menjadi `RATE_LIMITED` ("reset tengah malam Pasifik"). Sebelum mengunggah rutin, buka halaman _Quota and Compliance Audits_ resmi dan periksa kuota harian serta aturan proyek belum diaudit untuk proyek Anda.
@@ -54,6 +60,7 @@ Belum diuji nyata:
 - [ ] Upload video besar (batas kode 200 MB) dan privasi `public`/`unlisted`.
 - [ ] Pembaruan refresh token yang kedaluwarsa (consent screen berstatus Testing mencabut refresh token setelah 7 hari).
 - [ ] YouTube Analytics API (belum dibuat).
+- [ ] Posting komentar (`create_comment`) dan balas komentar (`reply_comment`).
 
 ## Hapus video
 

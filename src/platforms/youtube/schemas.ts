@@ -65,6 +65,12 @@ export const commentThreads = z.object({
 
 export const uploadedVideo = z.object({ id: z.string() });
 
+export const createdCommentThread = z.object({
+  id: z.string(),
+  snippet: z.object({ topLevelComment: z.object({ id: z.string() }).optional() }).optional(),
+});
+export const createdComment = z.object({ id: z.string() });
+
 /** Two error shapes: API errors ({error:{...}}) and OAuth errors ({error:"invalid_grant"}). */
 export const apiError = z.object({
   error: z.object({

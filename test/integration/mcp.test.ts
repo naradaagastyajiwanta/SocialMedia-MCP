@@ -30,6 +30,7 @@ describe("MCP tools", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "connect_account",
+      "create_comment",
       "create_draft",
       "delete_post",
       "disconnect_account",
@@ -40,6 +41,7 @@ describe("MCP tools", () => {
       "list_drafts",
       "list_posts",
       "publish_draft",
+      "reply_comment",
       "request_upload",
     ]);
   });
@@ -131,6 +133,64 @@ describe("MCP tools", () => {
     const r = await call("connect_account", { platform: "instagram" });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/not available/);
+  });
+
+  it("enforces the two-step comment and reply flows end to end", async () => {
+    const calls = { create: 0, reply: 0 };
+    const { call, accountId } = await connect(
+      fakeAdapter("instagram", undefined, undefined, {
+        comments: {
+          validate: (text) => (text.trim() ? [] : ["empty"]),
+          createComment: () => {
+            calls.create++;
+            return Promise.resolve({ id: "c1" });
+          },
+          replyComment: () => {
+            calls.reply++;
+            return Promise.resolve({ id: "r1" });
+          },
+        },
+      }),
+    );
+
+    const cPreview = await call("create_comment", { account_id: accountId, post_id: "123", text: "Hello" });
+    expect(cPreview.json()).toMatchObject({
+      preview: true,
+      willComment: { account: "instagram/@a", postId: "123", text: "Hello" },
+    });
+    expect(calls.create).toBe(0);
+
+    const cDone = await call("create_comment", { account_id: accountId, post_id: "123", text: "Hello", confirm: true });
+    expect(cDone.isError).toBe(false);
+    expect(cDone.json()).toMatchObject({ ok: true, id: "c1", postId: "123" });
+    expect(calls.create).toBe(1);
+
+    const rPreview = await call("reply_comment", { account_id: accountId, comment_id: "456", text: "Thanks!" });
+    expect(rPreview.json()).toMatchObject({
+      preview: true,
+      willReply: { account: "instagram/@a", commentId: "456", text: "Thanks!" },
+    });
+    expect(calls.reply).toBe(0);
+
+    const rDone = await call("reply_comment", {
+      account_id: accountId,
+      comment_id: "456",
+      text: "Thanks!",
+      confirm: true,
+    });
+    expect(rDone.isError).toBe(false);
+    expect(rDone.json()).toMatchObject({ ok: true, id: "r1", parentCommentId: "456" });
+    expect(calls.reply).toBe(1);
+  });
+
+  it("commenting on a platform without comment support returns NOT_IMPLEMENTED", async () => {
+    const { call, accountId } = await connect();
+    expect((await call("create_comment", { account_id: accountId, post_id: "1", text: "hi" })).text).toMatch(
+      /^\[NOT_IMPLEMENTED\]/,
+    );
+    expect((await call("reply_comment", { account_id: accountId, comment_id: "1", text: "hi" })).text).toMatch(
+      /^\[NOT_IMPLEMENTED\]/,
+    );
   });
 
   it("read tools validate their input", async () => {

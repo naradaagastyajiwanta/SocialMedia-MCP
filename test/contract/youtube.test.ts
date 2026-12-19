@@ -412,3 +412,99 @@ describe("youtube remove", () => {
     await expect(remove(adapter)).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
   });
 });
+
+describe("youtube comments", () => {
+  const VIDEO_ID = "dQw4w9WgXcQ";
+  const COMMENT_ID = "UgyNewThread123.Reply456";
+
+  it("posts a top-level comment via commentThreads.insert", async () => {
+    const { adapter, f } = setup({
+      "POST /youtube/v3/commentThreads": { body: fixture("youtube", "comment-thread-created") },
+    });
+    const res = await adapter.comments!.createComment({
+      account,
+      postId: VIDEO_ID,
+      text: "Nice video!",
+      accessToken: "TOKEN",
+    });
+    expect(res).toEqual({ id: "UgyNewThread123" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.query.get("part")).toBe("snippet");
+    expect(f.calls[0]!.headers.get("authorization")).toBe("Bearer TOKEN");
+    expect(f.calls[0]!.json).toEqual({
+      snippet: { videoId: VIDEO_ID, topLevelComment: { snippet: { textOriginal: "Nice video!" } } },
+    });
+  });
+
+  it("replies to a comment via comments.insert", async () => {
+    const { adapter, f } = setup({
+      "POST /youtube/v3/comments": { body: fixture("youtube", "comment-reply-created") },
+    });
+    const res = await adapter.comments!.replyComment({
+      account,
+      commentId: COMMENT_ID,
+      text: "Thanks!",
+      accessToken: "TOKEN",
+    });
+    expect(res).toEqual({ id: "UgyNewThread123.Reply456" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.query.get("part")).toBe("snippet");
+    expect(f.calls[0]!.json).toEqual({
+      snippet: { parentId: COMMENT_ID, textOriginal: "Thanks!" },
+    });
+  });
+
+  it("validates comment text and target ids without calling YouTube", async () => {
+    const { adapter, f } = setup({});
+    const comments = adapter.comments!;
+    expect(comments.validate("")).toHaveLength(1);
+    expect(comments.validate("a".repeat(10001))).toHaveLength(1);
+    expect(comments.validate("a".repeat(10000))).toEqual([]);
+
+    for (const badVideo of ["", "short", "a,b", "../../x"]) {
+      expect(comments.validatePostId!(badVideo)).toBeDefined();
+      await expect(
+        comments.createComment({ account, postId: badVideo, text: "hi", accessToken: "TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    for (const badComment of ["", "short", "abc..def", "a/b/c/d"]) {
+      expect(comments.validateCommentId!(badComment)).toBeDefined();
+      await expect(
+        comments.replyComment({ account, commentId: badComment, text: "hi", accessToken: "TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("maps quota and permission errors cleanly", async () => {
+    const quota = setup({
+      "POST /youtube/v3/commentThreads": { status: 403, body: fixture("youtube", "error-quota") },
+    });
+    await expect(
+      quota.adapter.comments!.createComment({ account, postId: VIDEO_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+
+    const perm = setup({
+      "POST /youtube/v3/comments": { status: 403, body: fixture("youtube", "error-permission") },
+    });
+    await expect(
+      perm.adapter.comments!.replyComment({ account, commentId: COMMENT_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
+  });
+
+  it("never retries a failed POST and warns to check the video on network error", async () => {
+    const failing = vi.fn(() => Promise.reject(new Error("socket hang up")));
+    const adapter = createYoutubeAdapter({ ...cfg, fetch: failing });
+    await expect(
+      adapter.comments!.createComment({ account, postId: VIDEO_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the video before retrying/) });
+    expect(failing).toHaveBeenCalledTimes(1);
+
+    const failingReply = vi.fn(() => Promise.reject(new Error("timeout")));
+    const replyAdapter = createYoutubeAdapter({ ...cfg, fetch: failingReply });
+    await expect(
+      replyAdapter.comments!.replyComment({ account, commentId: COMMENT_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the video before retrying/) });
+    expect(failingReply).toHaveBeenCalledTimes(1);
+  });
+});

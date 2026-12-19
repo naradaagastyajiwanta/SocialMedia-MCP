@@ -25,7 +25,7 @@ export function fakeAdapter(
   platform: string,
   publish: PlatformAdapter["publish"] = () => Promise.resolve({ ok: true, postId: `${platform}-1` }),
   validate: PlatformAdapter["validate"] = () => [],
-  extras: Partial<Pick<PlatformAdapter, "auth" | "read" | "remove">> = {},
+  extras: Partial<Pick<PlatformAdapter, "auth" | "read" | "remove" | "comments">> = {},
 ): PlatformAdapter & { calls: number } {
   const adapter = {
     platform,

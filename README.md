@@ -158,14 +158,14 @@ sequenceDiagram
 
 ## 📱 Platform Support
 
-| Capability              | Instagram                     | Facebook (Page)                     | YouTube              | LinkedIn (Profile)         | TikTok                                       |
-| ----------------------- | ----------------------------- | ----------------------------------- | -------------------- | -------------------------- | -------------------------------------------- |
-| Connect (OAuth)         | ✅                            | ✅ (supports multi-Page)            | ✅                   | ✅                         | ⚠️                                           |
-| Profile, posts, metrics | ✅                            | ✅                                  | ✅                   | ❌ not offered by API      | ⚠️                                           |
-| Comments                | ✅                            | ✅                                  | ✅                   | ❌                         | ❌ not offered by API                        |
-| Publish                 | ✅ image · ⚠️ carousel, Reels | ✅ text · ⚠️ photo(s), video, Reels | ✅ video (resumable) | ✅ text, video · ⚠️ images | ⚠️ video (`direct` or `inbox`)               |
-| Delete                  | ❌ not offered by API         | ✅                                  | ✅                   | ✅                         | ❌ not offered by API                        |
-| Token lifetime          | 60 days (auto-refreshed)      | Non-expiring Page token             | Refreshed on demand  | 60 days (reconnect after)  | 24h access / 365d rotating refresh on demand |
+| Capability              | Instagram                     | Facebook (Page)                     | YouTube                 | LinkedIn (Profile)         | TikTok                                       |
+| ----------------------- | ----------------------------- | ----------------------------------- | ----------------------- | -------------------------- | -------------------------------------------- |
+| Connect (OAuth)         | ✅                            | ✅ (supports multi-Page)            | ✅                      | ✅                         | ⚠️                                           |
+| Profile, posts, metrics | ✅                            | ✅                                  | ✅                      | ❌ not offered by API      | ⚠️                                           |
+| Comments                | ✅ read · ⚠️ post/reply       | ✅ read · ⚠️ post/reply             | ✅ read · ⚠️ post/reply | ❌                         | ❌ not offered by API                        |
+| Publish                 | ✅ image · ⚠️ carousel, Reels | ✅ text · ⚠️ photo(s), video, Reels | ✅ video (resumable)    | ✅ text, video · ⚠️ images | ⚠️ video (`direct` or `inbox`)               |
+| Delete                  | ❌ not offered by API         | ✅                                  | ✅                      | ✅                         | ❌ not offered by API                        |
+| Token lifetime          | 60 days (auto-refreshed)      | Non-expiring Page token             | Refreshed on demand     | 60 days (reconnect after)  | 24h access / 365d rotating refresh on demand |
 
 ✅ Verified end-to-end against live accounts · ⚠️ Implemented and covered by contract tests against recorded API fixtures, awaiting live verification.  
 Developer app setup, quotas, and API quirks: [`docs/platforms/`](docs/platforms/).
@@ -382,6 +382,8 @@ curl -T "/path/to/video.mp4" -H "Content-Type: video/mp4" "<uploadUrl>"
 | `list_posts`        | Recent posts with likes and comment counts                  |              |
 | `get_post_insights` | Reach, views, likes, shares, and other per-post metrics     |              |
 | `list_comments`     | Comments on a post                                          |              |
+| `create_comment`    | Post a top-level comment on a post or video (IG, FB, YT)    |      ✅      |
+| `reply_comment`     | Reply to an existing comment (IG, FB, YT)                   |      ✅      |
 
 ### Temporary Media
 
@@ -471,7 +473,8 @@ npm run format       # apply Prettier
 - [x] Open-source onboarding: interactive `npm run setup`, Docker Compose, configurable legal pages
 - [ ] Scheduled publishing (`S1` — `schedule_post`, `list_scheduled`, `cancel_scheduled`, background worker)
 - [ ] Threads & X adapters
-- [ ] Two-step comment replies (`reply_comment`) & token health summary
+- [x] Two-step comments & replies (`create_comment`, `reply_comment`) for Instagram, Facebook Pages, and YouTube
+- [ ] Token health summary & weekly digest (`P1`)
 
 ---
 

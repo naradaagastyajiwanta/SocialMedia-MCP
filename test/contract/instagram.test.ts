@@ -407,3 +407,96 @@ describe("instagram unexpected responses", () => {
     expect(String((err as Error).message)).not.toContain("LEAKME");
   });
 });
+
+describe("instagram comments", () => {
+  const MEDIA_ID = "17895695668004550";
+  const COMMENT_ID = "17873440459141021";
+
+  it("posts a top-level comment to /{media-id}/comments", async () => {
+    const { adapter, f } = setup({
+      [`POST /${MEDIA_ID}/comments`]: { body: fixture("instagram", "comment-created") },
+    });
+    const res = await adapter.comments!.createComment({
+      account,
+      postId: MEDIA_ID,
+      text: "Nice post!",
+      accessToken: "TOKEN",
+    });
+    expect(res).toEqual({ id: "17922000000000001" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.form.get("message")).toBe("Nice post!");
+    expect(f.calls[0]!.form.get("access_token")).toBe("TOKEN");
+  });
+
+  it("replies to an existing comment via /{comment-id}/replies", async () => {
+    const { adapter, f } = setup({
+      [`POST /${COMMENT_ID}/replies`]: { body: fixture("instagram", "comment-created") },
+    });
+    const res = await adapter.comments!.replyComment({
+      account,
+      commentId: COMMENT_ID,
+      text: "Thank you!",
+      accessToken: "TOKEN",
+    });
+    expect(res).toEqual({ id: "17922000000000001" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.form.get("message")).toBe("Thank you!");
+  });
+
+  it("validates comment text and rejects non-digit ids without calling Meta", async () => {
+    const { adapter, f } = setup({});
+    const comments = adapter.comments!;
+    expect(comments.validate("   ")).toHaveLength(1);
+    expect(comments.validate("a".repeat(2201))).toHaveLength(1);
+    expect(comments.validate("a".repeat(2200))).toEqual([]);
+
+    for (const bad of ["", "abc", "../me", "123/replies"]) {
+      expect(comments.validatePostId!(bad)).toBeDefined();
+      expect(comments.validateCommentId!(bad)).toBeDefined();
+      await expect(
+        comments.createComment({ account, postId: bad, text: "hi", accessToken: "TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      await expect(
+        comments.replyComment({ account, commentId: bad, text: "hi", accessToken: "TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("maps Meta error responses cleanly", async () => {
+    const expired = setup({ [`POST /${MEDIA_ID}/comments`]: { status: 400, body: fixture("instagram", "error-190") } });
+    await expect(
+      expired.adapter.comments!.createComment({ account, postId: MEDIA_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "AUTH_EXPIRED" });
+
+    const limited = setup({
+      [`POST /${COMMENT_ID}/replies`]: { status: 400, body: fixture("instagram", "error-rate") },
+    });
+    await expect(
+      limited.adapter.comments!.replyComment({ account, commentId: COMMENT_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+
+    const rejected = setup({
+      [`POST /${MEDIA_ID}/comments`]: { status: 400, body: { error: { code: 100, message: "Comments disabled" } } },
+    });
+    await expect(
+      rejected.adapter.comments!.createComment({ account, postId: MEDIA_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
+  });
+
+  it("never retries a failed POST and warns to check the post on network error", async () => {
+    const failing = vi.fn(() => Promise.reject(new Error("socket hang up")));
+    const adapter = createInstagramAdapter({ ...cfg, fetch: failing });
+    await expect(
+      adapter.comments!.createComment({ account, postId: MEDIA_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the post before retrying/) });
+    expect(failing).toHaveBeenCalledTimes(1);
+
+    const failingReply = vi.fn(() => Promise.reject(new Error("timeout")));
+    const replyAdapter = createInstagramAdapter({ ...cfg, fetch: failingReply });
+    await expect(
+      replyAdapter.comments!.replyComment({ account, commentId: COMMENT_ID, text: "hi", accessToken: "TOKEN" }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the post before retrying/) });
+    expect(failingReply).toHaveBeenCalledTimes(1);
+  });
+});

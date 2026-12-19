@@ -133,6 +133,15 @@ export function createFacebookApi(opts: FacebookApiOptions = {}) {
       return parse(schema.comments, raw, "comments");
     },
 
+    /** Posts a comment on a Page post or replies to an existing comment. NEVER retried. */
+    async postComment(token: string, objectId: string, message: string) {
+      return parse(
+        schema.idOnly,
+        await post(`${GRAPH}/${objectId}/comments`, { message, access_token: token }),
+        "comment",
+      );
+    },
+
     async permalink(token: string, objectId: string) {
       const raw = await get(`${GRAPH}/${objectId}`, { fields: "permalink_url", access_token: token });
       return parse(schema.permalink, raw, "permalink");

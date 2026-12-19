@@ -14,7 +14,7 @@ Sumber: dokumentasi resmi Meta Graph API — Facebook Login & Pages API (Desembe
 3. Server menukar `code` menjadi User Access Token jangka pendek (`GET /oauth/access_token`), menukarnya menjadi User Access Token jangka panjang 60 hari (`grant_type=fb_exchange_token`), lalu memanggil `GET /me/accounts` untuk mengambil **Page Access Token** beserta metadata Page.
 4. **Masa berlaku token:** Page Access Token yang diturunkan dari User Access Token jangka panjang **tidak memiliki tanggal kedaluwarsa terjadwal (`expiresAt: null`)**. Token tetap dapat dibatalkan kapan saja oleh Meta jika pengguna mengganti password, dicabut perannya di Page, mencabut akses app, atau melewati batas 90 hari data access tanpa aktivitas. Jika token ditolak (`code 190`/`102`), akun perlu dihubungkan ulang dengan `connect_account`.
 
-Scope yang diminta: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_read_user_content`, `read_insights`.
+Scope yang diminta: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_read_user_content`, `read_insights`.
 
 ## Cara menyiapkan app di Meta for Developers
 
@@ -24,6 +24,7 @@ Anda dapat memakai ulang **Meta App** yang sama dengan Instagram (atau membuat a
 2. Di pengaturan **Facebook Login → Settings → Valid OAuth Redirect URIs**, daftarkan: `https://social.najworks.com/oauth/facebook/callback` (harus persis sama dengan `PUBLIC_BASE_URL` + `/oauth/facebook/callback`).
 3. Di **App Settings → Basic**, salin **App ID** dan **App Secret** utama Meta App (bukan _Instagram App ID_) ke `.env` sebagai `FACEBOOK_APP_ID` dan `FACEBOOK_APP_SECRET`, lalu jalankan `pm2 restart social-mcp --update-env`.
 4. Selama app berstatus _Development_, hanya akun yang memiliki peran di app (Admin/Developer/Tester) dan memiliki tugas konten (`CREATE_CONTENT` / Admin / Editor) di Page tersebut yang dapat terhubung dan memposting. Untuk akun publik atau Page milik pihak lain, ajukan App Review untuk permission di atas.
+5. **Komentar (`pages_manage_engagement`):** Aktifkan permission `pages_manage_engagement` di Use case Page pada Meta App Dashboard. Page yang sudah terhubung sebelumnya **harus dihubungkan ulang** (`connect_account`) agar token baru memuat permission ini.
 
 ## Batas, opsi, dan publikasi (diimplementasikan)
 
@@ -35,6 +36,7 @@ Anda dapat memakai ulang **Meta App** yang sama dengan Instagram (atau membuat a
 | Video Feed        | `POST graph-video.facebook.com/{page-id}/videos` (`file_url`, `description`, `title`)                               | Default (`options.mode="feed"`), opsional `options.title`        |
 | Video Reel        | `/{page-id}/video_reels`: `start` → `rupload.facebook.com` (`file_url`) → polling `status` → `finish` (`PUBLISHED`) | Gunakan `options.mode="reel"`, opsional `options.share_to_feed`  |
 | Hapus Post        | `DELETE /{post-id}`                                                                                                 | Hanya untuk post yang dipublikasikan melalui server ini          |
+| Komentar / Balas  | `POST /{post-id}/comments` atau `POST /{comment-id}/comments` (`message`)                                           | Butuh `pages_manage_engagement`, dua langkah, tanpa retry        |
 
 - Semua panggilan publikasi akhir (`feed`, foto tunggal, `videos`, `video_reels` `finish`) **tidak pernah di-retry otomatis**. Jika terjadi kegagalan jaringan saat langkah akhir, pesan error meminta memeriksa Page terlebih dahulu sebelum mengulang.
 
@@ -56,3 +58,4 @@ Terbukti dengan Page nyata:
 Belum diuji nyata:
 
 - [ ] Foto tunggal, multi-foto (`attached_media`), video feed (`graph-video.facebook.com`), dan Reel (`mode="reel"`).
+- [ ] Posting komentar (`create_comment`) dan balas komentar (`reply_comment`) setelah `pages_manage_engagement` diaktifkan dan Page dihubungkan ulang.

@@ -63,6 +63,7 @@ describe("facebook OAuth", () => {
       auth_type: "rerequest",
     });
     expect(url.searchParams.get("scope")).toContain("pages_manage_posts");
+    expect(url.searchParams.get("scope")).toContain("pages_manage_engagement");
     expect(url.searchParams.get("scope")).toContain("pages_read_engagement");
   });
 
@@ -456,5 +457,117 @@ describe("facebook read & errors", () => {
       code: "NOT_IMPLEMENTED",
       message: expect.stringMatching(/FACEBOOK_APP_ID/),
     });
+  });
+});
+
+describe("facebook comments", () => {
+  const COMMENT_ID = "10000000000000001_11111122222233333";
+
+  it("posts a top-level comment to /{post-id}/comments", async () => {
+    const { adapter, f } = setup({
+      [`POST /${POST_ID}/comments`]: { body: fixture("facebook", "comment-created") },
+    });
+    const res = await adapter.comments!.createComment({
+      account,
+      postId: POST_ID,
+      text: "Great update!",
+      accessToken: "PAGE_ACCESS_TOKEN",
+    });
+    expect(res).toEqual({ id: "10000000000000001_98765432109876543" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.form.get("message")).toBe("Great update!");
+    expect(f.calls[0]!.form.get("access_token")).toBe("PAGE_ACCESS_TOKEN");
+  });
+
+  it("replies to a comment via /{comment-id}/comments", async () => {
+    const { adapter, f } = setup({
+      [`POST /${COMMENT_ID}/comments`]: { body: fixture("facebook", "comment-created") },
+    });
+    const res = await adapter.comments!.replyComment({
+      account,
+      commentId: COMMENT_ID,
+      text: "Thanks for commenting!",
+      accessToken: "PAGE_ACCESS_TOKEN",
+    });
+    expect(res).toEqual({ id: "10000000000000001_98765432109876543" });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.form.get("message")).toBe("Thanks for commenting!");
+  });
+
+  it("validates comment text and object ids without calling Meta", async () => {
+    const { adapter, f } = setup({});
+    const comments = adapter.comments!;
+    expect(comments.validate("  ")).toHaveLength(1);
+    expect(comments.validate("a".repeat(8001))).toHaveLength(1);
+    expect(comments.validate("a".repeat(8000))).toEqual([]);
+
+    for (const bad of ["", "../me", "123/comments", "bad id"]) {
+      expect(comments.validatePostId!(bad)).toBeDefined();
+      expect(comments.validateCommentId!(bad)).toBeDefined();
+      await expect(
+        comments.createComment({ account, postId: bad, text: "hi", accessToken: "PAGE_ACCESS_TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      await expect(
+        comments.replyComment({ account, commentId: bad, text: "hi", accessToken: "PAGE_ACCESS_TOKEN" }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("maps token expired (190), rate limit, and rejected errors", async () => {
+    const expired = setup({ [`POST /${POST_ID}/comments`]: { status: 400, body: fixture("facebook", "error-190") } });
+    await expect(
+      expired.adapter.comments!.createComment({
+        account,
+        postId: POST_ID,
+        text: "hi",
+        accessToken: "PAGE_ACCESS_TOKEN",
+      }),
+    ).rejects.toMatchObject({ code: "AUTH_EXPIRED" });
+
+    const limited = setup({
+      [`POST /${COMMENT_ID}/comments`]: { status: 400, body: fixture("facebook", "error-rate") },
+    });
+    await expect(
+      limited.adapter.comments!.replyComment({
+        account,
+        commentId: COMMENT_ID,
+        text: "hi",
+        accessToken: "PAGE_ACCESS_TOKEN",
+      }),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED" });
+
+    const rejected = setup({
+      [`POST /${POST_ID}/comments`]: { status: 400, body: { error: { code: 200, message: "Permission denied" } } },
+    });
+    await expect(
+      rejected.adapter.comments!.createComment({
+        account,
+        postId: POST_ID,
+        text: "hi",
+        accessToken: "PAGE_ACCESS_TOKEN",
+      }),
+    ).rejects.toMatchObject({ code: "PLATFORM_REJECTED" });
+  });
+
+  it("never retries a failed POST and warns to check the Page on network error", async () => {
+    const failing = vi.fn(() => Promise.reject(new Error("socket hang up")));
+    const adapter = createFacebookAdapter({ ...cfg, fetch: failing });
+    await expect(
+      adapter.comments!.createComment({ account, postId: POST_ID, text: "hi", accessToken: "PAGE_ACCESS_TOKEN" }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the Page before retrying/) });
+    expect(failing).toHaveBeenCalledTimes(1);
+
+    const failingReply = vi.fn(() => Promise.reject(new Error("timeout")));
+    const replyAdapter = createFacebookAdapter({ ...cfg, fetch: failingReply });
+    await expect(
+      replyAdapter.comments!.replyComment({
+        account,
+        commentId: COMMENT_ID,
+        text: "hi",
+        accessToken: "PAGE_ACCESS_TOKEN",
+      }),
+    ).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/Check the Page before retrying/) });
+    expect(failingReply).toHaveBeenCalledTimes(1);
   });
 });

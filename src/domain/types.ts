@@ -100,3 +100,7 @@ export interface CommentItem {
   username?: string;
   timestamp?: string;
 }
+
+export interface CommentResult {
+  id: string;
+}

@@ -3,6 +3,7 @@ import { downloadMedia } from "../../core/media-download.js";
 import type { PlatformAdapter } from "../types.js";
 import { createYoutubeApi } from "./api.js";
 import { createYoutubeAuth, type YoutubeAuthConfig } from "./auth.js";
+import { createYoutubeComments } from "./comments.js";
 import { publishToYoutube, removeFromYoutube, type Download } from "./publish.js";
 import { createYoutubeReader } from "./read.js";
 import { validateYoutube } from "./validate.js";
@@ -22,6 +23,7 @@ export function createYoutubeAdapter(opts: YoutubeAdapterOptions): PlatformAdapt
     remove: ({ postId, accessToken }) => removeFromYoutube(api, accessToken, postId),
     read: createYoutubeReader(api),
     auth: createYoutubeAuth(api, opts),
+    comments: createYoutubeComments(api),
   };
 }
 

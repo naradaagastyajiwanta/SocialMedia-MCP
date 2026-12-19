@@ -2,6 +2,7 @@ import { AppError } from "../../core/errors.js";
 import type { PlatformAdapter } from "../types.js";
 import { createInstagramApi } from "./api.js";
 import { createInstagramAuth, type InstagramAuthConfig } from "./auth.js";
+import { createInstagramComments } from "./comments.js";
 import { DEFAULT_TUNING, publishToInstagram, type PublishTuning } from "./publish.js";
 import { createInstagramReader } from "./read.js";
 import { validateInstagram } from "./validate.js";
@@ -24,6 +25,7 @@ export function createInstagramAdapter(opts: InstagramAdapterOptions): PlatformA
     },
     read: createInstagramReader(api),
     auth: createInstagramAuth(api, opts),
+    comments: createInstagramComments(api),
   };
 }
 

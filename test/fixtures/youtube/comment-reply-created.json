@@ -1,0 +1,5 @@
+{
+  "kind": "youtube#comment",
+  "id": "UgyNewThread123.Reply456",
+  "snippet": { "parentId": "UgyNewThread123", "textOriginal": "Thanks!" }
+}

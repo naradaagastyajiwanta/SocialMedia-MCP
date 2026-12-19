@@ -1,0 +1,8 @@
+{
+  "kind": "youtube#commentThread",
+  "id": "UgyNewThread123",
+  "snippet": {
+    "videoId": "dQw4w9WgXcQ",
+    "topLevelComment": { "id": "UgyNewThread123", "snippet": { "textOriginal": "Nice video!" } }
+  }
+}
