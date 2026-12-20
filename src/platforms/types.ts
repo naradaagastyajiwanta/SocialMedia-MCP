@@ -6,6 +6,7 @@ import type {
   Draft,
   DraftContent,
   Insight,
+  PageResult,
   PostSummary,
   ProfileStats,
   PublishResult,
@@ -17,6 +18,18 @@ export interface PublishInput {
   account: Account;
   draft: Draft;
   accessToken: string;
+}
+
+export interface UpdatePostInput {
+  account: Account;
+  postId: string;
+  accessToken: string;
+  title?: string;
+  description?: string;
+  tags?: string[];
+  privacy?: "private" | "unlisted" | "public";
+  categoryId?: string;
+  thumbnailUrl?: string;
 }
 
 export interface RemoveInput {
@@ -39,7 +52,7 @@ export interface ReplyCommentInput {
   accessToken: string;
 }
 
-/** Optional capability: post top-level comments and replies. Calls must never auto-retry. */
+/** Optional capability: post, reply, hide, and delete comments. Calls must never auto-retry. */
 export interface PlatformComments {
   /** Returns human-readable problems (empty = valid). Runs before preview and send. */
   validate(text: string): string[];
@@ -47,6 +60,8 @@ export interface PlatformComments {
   validateCommentId?(commentId: string): string | undefined;
   createComment(input: CreateCommentInput): Promise<CommentResult>;
   replyComment(input: ReplyCommentInput): Promise<CommentResult>;
+  hideComment?(input: { account: Account; commentId: string; hide: boolean; accessToken: string }): Promise<void>;
+  deleteComment?(input: { account: Account; commentId: string; accessToken: string }): Promise<void>;
 }
 
 /**
@@ -58,6 +73,8 @@ export interface PlatformAdapter {
   /** Returns human-readable problems (empty = fine). Runs at draft time, before anything is public. */
   validate(content: DraftContent): string[];
   publish(input: PublishInput): Promise<PublishResult>;
+  /** Optional capability: update metadata/privacy/thumbnail of an existing post. */
+  updatePost?(input: UpdatePostInput): Promise<{ ok: true; postId: string; url?: string }>;
   /** Optional capability: remove a post this server published. Missing = the platform cannot (or may not) delete. */
   remove?(input: RemoveInput): Promise<void>;
   readonly read?: PlatformReader;
@@ -74,8 +91,16 @@ export interface ReadContext {
 export interface PlatformReader {
   getProfile(ctx: ReadContext): Promise<ProfileStats>;
   listPosts(ctx: ReadContext, opts: { limit: number }): Promise<PostSummary[]>;
+  listPostsPage?(ctx: ReadContext, opts: { limit: number; cursor?: string }): Promise<PageResult<PostSummary>>;
   getPostInsights(ctx: ReadContext, postId: string): Promise<Insight[]>;
+  getAccountInsights?(ctx: ReadContext, opts: { days: number }): Promise<Insight[]>;
+  getPublishingLimit?(ctx: ReadContext): Promise<{ usage: number; total: number; durationSeconds: number }>;
   listComments(ctx: ReadContext, postId: string, opts: { limit: number }): Promise<CommentItem[]>;
+  listCommentsPage?(
+    ctx: ReadContext,
+    postId: string,
+    opts: { limit: number; cursor?: string },
+  ): Promise<PageResult<CommentItem>>;
 }
 
 /** Optional capability: connect an account through OAuth and keep its token fresh. */

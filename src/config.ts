@@ -15,6 +15,11 @@ const schema = z.object({
   SOCIAL_MCP_MEDIA_DIR: z.string().default("data/media"),
   SOCIAL_MCP_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(2000).default(300),
   SOCIAL_MCP_MEDIA_KEEP_HOURS: z.coerce.number().int().min(1).max(720).default(24),
+  SOCIAL_MCP_SCHEDULER_INTERVAL_SEC: z.coerce.number().int().min(5).max(3600).default(30),
+  SOCIAL_MCP_WEBHOOK_URL: z
+    .url()
+    .refine((v) => v.startsWith("https://"), "must use https://")
+    .optional(),
   APP_NAME: z.string().min(1).max(80).default("SocialMedia-MCP"),
   CONTACT_EMAIL: z.string().min(3).max(200).optional(),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
@@ -39,6 +44,8 @@ export interface Config {
   mediaDir: string;
   mediaMaxBytes: number;
   mediaKeepSeconds: number;
+  schedulerIntervalSeconds: number;
+  webhookUrl?: string;
   /** Public https origin, used to build OAuth redirect URIs. */
   publicBaseUrl?: string;
   appName: string;
@@ -120,6 +127,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     mediaDir: v.SOCIAL_MCP_MEDIA_DIR,
     mediaMaxBytes: v.SOCIAL_MCP_MEDIA_MAX_MB * 1048576,
     mediaKeepSeconds: v.SOCIAL_MCP_MEDIA_KEEP_HOURS * 3600,
+    schedulerIntervalSeconds: v.SOCIAL_MCP_SCHEDULER_INTERVAL_SEC,
+    ...(v.SOCIAL_MCP_WEBHOOK_URL && { webhookUrl: v.SOCIAL_MCP_WEBHOOK_URL }),
     ...(v.PUBLIC_BASE_URL && { publicBaseUrl: v.PUBLIC_BASE_URL.replace(/\/+$/, "") }),
     appName: v.APP_NAME,
     ...(v.CONTACT_EMAIL && { contactEmail: v.CONTACT_EMAIL }),

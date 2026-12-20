@@ -108,11 +108,27 @@ export function createFacebookApi(opts: FacebookApiOptions = {}) {
       return parse(schema.pageProfile, raw, "page profile");
     },
 
-    async listPosts(token: string, pageId: string, limit: number) {
+    async listPosts(token: string, pageId: string, limit: number, after?: string) {
       const fields =
         "id,message,created_time,permalink_url,attachments{media_type},likes.summary(true).limit(0),comments.summary(true).limit(0)";
-      const raw = await get(`${GRAPH}/${pageId}/posts`, { fields, limit: String(limit), access_token: token });
+      const raw = await get(`${GRAPH}/${pageId}/posts`, {
+        fields,
+        limit: String(limit),
+        access_token: token,
+        ...(after && { after }),
+      });
       return parse(schema.postList, raw, "post list");
+    },
+
+    async pageInsights(token: string, pageId: string, metrics: string[], since: number, until: number) {
+      const raw = await get(`${GRAPH}/${pageId}/insights`, {
+        metric: metrics.join(","),
+        period: "day",
+        since: String(since),
+        until: String(until),
+        access_token: token,
+      });
+      return parse(schema.insights, raw, "page insights");
     },
 
     async postInsights(token: string, postId: string, metrics: string[]) {
@@ -124,13 +140,23 @@ export function createFacebookApi(opts: FacebookApiOptions = {}) {
       return parse(schema.insights, raw, "insights");
     },
 
-    async listComments(token: string, postId: string, limit: number) {
+    async listComments(token: string, postId: string, limit: number, after?: string) {
       const raw = await get(`${GRAPH}/${postId}/comments`, {
         fields: "id,message,created_time,from{name}",
         limit: String(limit),
         access_token: token,
+        ...(after && { after }),
       });
       return parse(schema.comments, raw, "comments");
+    },
+
+    /** Hides or unhides a comment on a Page post. */
+    async hideComment(token: string, commentId: string, hide: boolean) {
+      return parse(
+        schema.successOnly,
+        await post(`${GRAPH}/${commentId}`, { is_hidden: String(hide), access_token: token }),
+        "hide comment",
+      );
     },
 
     /** Posts a comment on a Page post or replies to an existing comment. NEVER retried. */

@@ -7,12 +7,26 @@ export interface MediaItem {
   type: MediaType;
 }
 
+export interface AccountPreset {
+  brand?: string;
+  timezone?: string;
+  defaultOptions?: Record<string, unknown>;
+  defaultCaptionSuffix?: string;
+}
+
+export interface PageResult<T> {
+  items: T[];
+  nextCursor?: string;
+}
+
 export interface Account {
   id: string;
   platform: string;
   handle: string;
   externalId: string | null;
   expiresAt: number | null;
+  refreshExpiresAt?: number | null;
+  preset?: AccountPreset;
   meta: Record<string, unknown>;
   createdAt: number;
 }
@@ -46,6 +60,7 @@ export interface Draft extends DraftContent {
   accountIds: string[];
   overrides?: Record<string, PlatformOverride>;
   scheduledAt: number | null;
+  timezone?: string | null;
   status: DraftStatus;
   /** Keyed by account id. */
   results: Record<string, PublishResult>;
@@ -61,6 +76,8 @@ export interface ConnectedAccount {
   refreshToken?: string;
   /** Unix seconds. */
   expiresAt: number | null;
+  /** Unix seconds, when the platform reports refresh token lifetime (e.g. TikTok 365 days). */
+  refreshExpiresAt?: number | null;
   meta: Record<string, unknown>;
 }
 
@@ -69,6 +86,7 @@ export interface RefreshedToken {
   /** Present only when the platform rotated it. */
   refreshToken?: string;
   expiresAt: number | null;
+  refreshExpiresAt?: number | null;
 }
 
 export interface StoredTokens {
@@ -83,6 +101,7 @@ export interface ProfileStats {
   followers?: number;
   following?: number;
   mediaCount?: number;
+  totalLikes?: number;
 }
 
 export interface PostSummary {
@@ -93,6 +112,9 @@ export interface PostSummary {
   postedAt?: string;
   likes?: number;
   comments?: number;
+  privacy?: string;
+  durationSeconds?: number;
+  isShort?: boolean;
 }
 
 export interface Insight {
@@ -105,6 +127,8 @@ export interface CommentItem {
   text: string;
   username?: string;
   timestamp?: string;
+  replyCount?: number;
+  replies?: CommentItem[];
 }
 
 export interface CommentResult {

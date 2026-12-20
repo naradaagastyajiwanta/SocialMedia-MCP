@@ -42,8 +42,16 @@ function wrapNetwork(message: string, e: unknown): never {
   throw e;
 }
 
+const scheduledParams = (draft: Draft): Record<string, string> => {
+  const sched = draft.options["scheduled_publish_time"];
+  if (typeof sched === "number" && Number.isInteger(sched) && sched > 0) {
+    return { published: "false", scheduled_publish_time: String(sched) };
+  }
+  return {};
+};
+
 async function publishTextOrLink(api: FacebookApi, target: FacebookTarget, draft: Draft): Promise<PublishResult> {
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = { ...scheduledParams(draft) };
   if (draft.caption) params["message"] = draft.caption;
   if (typeof draft.options["link"] === "string") params["link"] = draft.options["link"];
 
@@ -62,7 +70,8 @@ async function publishSinglePhoto(
   photo: MediaItem,
   draft: Draft,
 ): Promise<PublishResult> {
-  const params: Record<string, string> = { url: photo.url, published: "true" };
+  const sched = scheduledParams(draft);
+  const params: Record<string, string> = { url: photo.url, published: "true", ...sched };
   if (draft.caption) params["message"] = draft.caption;
 
   const res = await api
@@ -81,7 +90,7 @@ async function publishMultiPhoto(
   photos: MediaItem[],
   draft: Draft,
 ): Promise<PublishResult> {
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = { ...scheduledParams(draft) };
   if (draft.caption) params["message"] = draft.caption;
 
   for (const [index, photo] of photos.entries()) {
@@ -107,7 +116,7 @@ async function publishFeedVideo(
   video: MediaItem,
   draft: Draft,
 ): Promise<PublishResult> {
-  const params: Record<string, string> = { file_url: video.url, published: "true" };
+  const params: Record<string, string> = { file_url: video.url, published: "true", ...scheduledParams(draft) };
   if (draft.caption) params["description"] = draft.caption;
   if (typeof draft.options["title"] === "string") params["title"] = draft.options["title"];
 
@@ -181,15 +190,27 @@ export async function publishToFacebook(
   t: PublishTuning,
 ): Promise<PublishResult> {
   const [first, ...rest] = draft.media;
-  if (!first) return publishTextOrLink(api, target, draft);
-  if (first.type === "video") {
-    return facebookVideoMode(draft) === "reel"
-      ? publishReel(api, target, first, draft, t)
-      : publishFeedVideo(api, target, first, draft);
+  let result: PublishResult;
+  if (!first) result = await publishTextOrLink(api, target, draft);
+  else if (first.type === "video") {
+    result =
+      facebookVideoMode(draft) === "reel"
+        ? await publishReel(api, target, first, draft, t)
+        : await publishFeedVideo(api, target, first, draft);
+  } else {
+    result =
+      rest.length === 0
+        ? await publishSinglePhoto(api, target, first, draft)
+        : await publishMultiPhoto(api, target, draft.media, draft);
   }
-  return rest.length === 0
-    ? publishSinglePhoto(api, target, first, draft)
-    : publishMultiPhoto(api, target, draft.media, draft);
+
+  // Optional first comment (best-effort after immediate publish; skipped for natively scheduled posts).
+  const firstComment = draft.options["first_comment"];
+  const isScheduled = typeof draft.options["scheduled_publish_time"] === "number";
+  if (result.ok && result.postId && !isScheduled && typeof firstComment === "string" && firstComment.trim()) {
+    await api.postComment(target.accessToken, result.postId, firstComment.trim()).catch(() => undefined);
+  }
+  return result;
 }
 
 export async function removeFromFacebook(api: FacebookApi, accessToken: string, postId: string): Promise<void> {

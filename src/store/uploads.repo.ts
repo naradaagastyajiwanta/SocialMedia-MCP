@@ -59,6 +59,14 @@ export function createUploadsRepo(db: DatabaseSync, now: () => number = nowSecon
       db.prepare("UPDATE uploads SET status='ready', size=?, expires_at=? WHERE id=?").run(size, expiresAt, id);
     },
 
+    /** Extends retention of a ready upload (never shortens it) so scheduled drafts keep their media alive. */
+    extendExpiry(id: string, minExpiresAt: number): boolean {
+      const res = db
+        .prepare("UPDATE uploads SET expires_at = MAX(expires_at, ?) WHERE id = ? AND status = 'ready'")
+        .run(minExpiresAt, id);
+      return Number(res.changes) === 1;
+    },
+
     remove(id: string): void {
       db.prepare("DELETE FROM uploads WHERE id = ?").run(id);
     },

@@ -36,6 +36,13 @@ export const containerStatus = z.object({
   status: z.string().optional(),
 });
 
+const pagingSchema = z
+  .object({
+    cursors: z.object({ after: z.string().optional(), before: z.string().optional() }).optional(),
+    next: z.string().optional(),
+  })
+  .optional();
+
 export const mediaList = z.object({
   data: z.array(
     z.object({
@@ -49,6 +56,23 @@ export const mediaList = z.object({
       comments_count: z.number().optional(),
     }),
   ),
+  paging: pagingSchema,
+});
+
+export const publishingLimit = z.object({
+  data: z
+    .array(
+      z.object({
+        quota_usage: z.number().default(0),
+        config: z
+          .object({
+            quota_total: z.number().default(100),
+            quota_duration: z.number().default(86_400),
+          })
+          .optional(),
+      }),
+    )
+    .default([]),
 });
 
 export const insights = z.object({
@@ -65,7 +89,10 @@ export const comments = z.object({
   data: z.array(
     z.object({ id: z.string(), text: z.string(), timestamp: z.string().optional(), username: z.string().optional() }),
   ),
+  paging: pagingSchema,
 });
+
+export const successOnly = z.object({ success: z.boolean().optional() });
 
 /** Meta error envelope: { error: { message, type, code, error_subcode } } */
 export const metaError = z.object({

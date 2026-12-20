@@ -31,10 +31,16 @@ void purge();
 const purgeTimer = setInterval(() => void purge(), 10 * 60 * 1000);
 purgeTimer.unref();
 
+const schedulerTimer = setInterval(() => {
+  ctx.schedulerService.tick().catch((e: unknown) => ctx.logger.error("scheduler tick failed", { error: e }));
+}, config.schedulerIntervalSeconds * 1000);
+schedulerTimer.unref();
+
 function shutdown(signal: string): void {
   ctx.logger.info("shutting down", { signal });
   clearInterval(refreshTimer);
   clearInterval(purgeTimer);
+  clearInterval(schedulerTimer);
   server.close(() => {
     void ctx.publishService.waitAll().finally(() => {
       ctx.close();

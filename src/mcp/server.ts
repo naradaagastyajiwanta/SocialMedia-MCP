@@ -6,6 +6,7 @@ import { registerDraftTools } from "./tools/drafts.js";
 import { registerMediaTools } from "./tools/media.js";
 import { registerInsightTools } from "./tools/insights.js";
 import { registerPublishTools } from "./tools/publish.js";
+import { registerScheduleTools } from "./tools/schedule.js";
 
 export function buildServer(ctx: AppContext): McpServer {
   const server = new McpServer({ name: "social-mcp", version: "0.1.0" });
@@ -14,6 +15,7 @@ export function buildServer(ctx: AppContext): McpServer {
   registerDraftTools(server, ctx);
   registerInsightTools(server, ctx);
   registerPublishTools(server, ctx);
+  registerScheduleTools(server, ctx);
   registerMediaTools(server, ctx);
   return server;
 }

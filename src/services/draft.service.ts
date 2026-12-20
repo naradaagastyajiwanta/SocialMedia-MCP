@@ -37,7 +37,15 @@ export function createDraftService({ accounts, drafts, audit, adapters }: DraftS
         continue;
       }
       const resolved = resolveDraftForAccount(input, account);
-      problems.push(...adapter.validate(resolved).map((p) => `${account.platform}/${account.handle}: ${p}`));
+      const mergedOptions = {
+        ...(account.preset?.defaultOptions ?? {}),
+        ...resolved.options,
+      };
+      problems.push(
+        ...adapter
+          .validate({ ...resolved, options: mergedOptions })
+          .map((p) => `${account.platform}/${account.handle}: ${p}`),
+      );
     }
     if (problems.length) throw new AppError("INVALID_INPUT", `Draft not saved:\n- ${problems.join("\n- ")}`);
     return uniqueIds;

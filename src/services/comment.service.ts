@@ -164,6 +164,78 @@ export function createCommentService({ accounts, adapters, audit, tokens, confir
         parentCommentId: input.commentId,
       };
     },
+
+    previewModerate(input: { accountId: string; commentId: string; action: "hide" | "unhide" | "delete" }) {
+      const { account, comments } = resolve(input.accountId);
+      const idProblem = comments.validateCommentId?.(input.commentId);
+      if (idProblem) throw new AppError("INVALID_INPUT", idProblem);
+      if (input.action === "delete" && !comments.deleteComment) {
+        throw new AppError("NOT_IMPLEMENTED", `Deleting comments on ${account.platform} is not supported`);
+      }
+      if ((input.action === "hide" || input.action === "unhide") && !comments.hideComment) {
+        throw new AppError("NOT_IMPLEMENTED", `Hiding comments on ${account.platform} is not supported`);
+      }
+      const confirmationToken = confirmations.issue("moderate_comment", {
+        accountId: account.id,
+        commentId: input.commentId,
+        action: input.action,
+      });
+      return {
+        preview: true as const,
+        confirmationToken,
+        note: "Nothing was changed. Re-run moderate_comment with confirm=true and confirmation_token after user approval.",
+        willModerate: {
+          account: `${account.platform}/${account.handle}`,
+          commentId: input.commentId,
+          action: input.action,
+        },
+      };
+    },
+
+    async moderate(input: {
+      accountId: string;
+      commentId: string;
+      action: "hide" | "unhide" | "delete";
+      confirmationToken: string;
+    }): Promise<{ ok: true; account: string; commentId: string; action: "hide" | "unhide" | "delete" }> {
+      const { account, comments } = resolve(input.accountId);
+      const idProblem = comments.validateCommentId?.(input.commentId);
+      if (idProblem) throw new AppError("INVALID_INPUT", idProblem);
+      requireToken(
+        "moderate_comment",
+        { accountId: account.id, commentId: input.commentId, action: input.action },
+        input.confirmationToken,
+      );
+      const accessToken = await tokens.freshAccessToken(account);
+      if (input.action === "delete") {
+        if (!comments.deleteComment) {
+          throw new AppError("NOT_IMPLEMENTED", `Deleting comments on ${account.platform} is not supported`);
+        }
+        await comments.deleteComment({ account, commentId: input.commentId, accessToken });
+      } else {
+        if (!comments.hideComment) {
+          throw new AppError("NOT_IMPLEMENTED", `Hiding comments on ${account.platform} is not supported`);
+        }
+        await comments.hideComment({
+          account,
+          commentId: input.commentId,
+          hide: input.action === "hide",
+          accessToken,
+        });
+      }
+      audit.record("moderate_comment", {
+        accountId: account.id,
+        platform: account.platform,
+        commentId: input.commentId,
+        action: input.action,
+      });
+      return {
+        ok: true,
+        account: `${account.platform}/${account.handle}`,
+        commentId: input.commentId,
+        action: input.action,
+      };
+    },
   };
 }
 export type CommentService = ReturnType<typeof createCommentService>;

@@ -69,6 +69,7 @@ export function createOAuthService({ accounts, states, audit, adapters, logger, 
           accessToken: connected.accessToken,
           ...(connected.refreshToken && { refreshToken: connected.refreshToken }),
           ...(connected.expiresAt !== null && { expiresAt: connected.expiresAt }),
+          ...(connected.refreshExpiresAt !== undefined && { refreshExpiresAt: connected.refreshExpiresAt }),
           meta: connected.meta,
         });
         audit.record("connect_account", { id, platform, handle: connected.handle });

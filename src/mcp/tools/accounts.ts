@@ -50,4 +50,60 @@ export function registerAccountTools(server: McpServer, ctx: AppContext): void {
       ),
     ),
   );
+
+  server.registerTool(
+    "get_token_health",
+    {
+      description:
+        "Inspect token expiry, refresh capability, and optional publishing quota usage across all connected accounts. Tokens are never returned.",
+      inputSchema: z.object({
+        check_quotas: z
+          .boolean()
+          .default(false)
+          .describe("When true, queries live daily quota where supported (e.g. IG)"),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    guard(ctx.logger, async ({ check_quotas }) =>
+      ok(await ctx.healthService.tokenHealth({ checkQuotas: check_quotas })),
+    ),
+  );
+
+  server.registerTool(
+    "set_account_preset",
+    {
+      description:
+        "Store default metadata for an account (brand group, timezone, default_options merged beneath draft options, optional default_caption_suffix).",
+      inputSchema: z.object({
+        account_id: z.string(),
+        brand: z.string().max(80).optional(),
+        timezone: z.string().max(80).optional(),
+        default_options: z.record(z.string(), z.unknown()).optional(),
+        default_caption_suffix: z.string().max(500).optional(),
+      }),
+    },
+    guard(ctx.logger, (a) =>
+      ok(
+        ctx.accountService.setPreset(a.account_id, {
+          ...(a.brand !== undefined && { brand: a.brand }),
+          ...(a.timezone !== undefined && { timezone: a.timezone }),
+          ...(a.default_options !== undefined && { defaultOptions: a.default_options }),
+          ...(a.default_caption_suffix !== undefined && { defaultCaptionSuffix: a.default_caption_suffix }),
+        }),
+      ),
+    ),
+  );
+
+  server.registerTool(
+    "list_audit_log",
+    {
+      description: "List recent write/security audit log entries (secrets are always redacted).",
+      inputSchema: z.object({
+        limit: z.number().int().min(1).max(200).default(50),
+        action: z.string().max(80).optional(),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    guard(ctx.logger, ({ limit, action }) => ok(ctx.audit.recent(limit, action))),
+  );
 }

@@ -19,6 +19,54 @@ export function validateInstagram(content: DraftContent): string[] {
   const hashtags = caption.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0;
   if (hashtags > MAX_HASHTAGS) problems.push(`${hashtags} hashtags, the limit is ${MAX_HASHTAGS}`);
 
+  const mediaType = content.options["media_type"];
+  if (mediaType !== undefined && mediaType !== "story" && mediaType !== "feed" && mediaType !== "reel") {
+    problems.push('options.media_type must be "feed", "reel", or "story"');
+  }
+  if (mediaType === "story" && media.length !== 1) {
+    problems.push('options.media_type="story" requires exactly one image or video');
+  }
+
+  const coverUrl = content.options["cover_url"];
+  if (coverUrl !== undefined && (typeof coverUrl !== "string" || !coverUrl.startsWith("https://"))) {
+    problems.push("options.cover_url must be a public https:// URL");
+  }
+
+  const thumbOffset = content.options["thumb_offset"];
+  if (
+    thumbOffset !== undefined &&
+    (typeof thumbOffset !== "number" || !Number.isInteger(thumbOffset) || thumbOffset < 0)
+  ) {
+    problems.push("options.thumb_offset must be a non-negative integer (milliseconds)");
+  }
+
+  const altText = content.options["alt_text"];
+  if (
+    altText !== undefined &&
+    typeof altText !== "string" &&
+    (!Array.isArray(altText) || altText.some((a) => typeof a !== "string"))
+  ) {
+    problems.push("options.alt_text must be a string or array of strings");
+  }
+
+  const collaborators = content.options["collaborators"];
+  if (
+    collaborators !== undefined &&
+    (!Array.isArray(collaborators) || collaborators.length > 3 || collaborators.some((c) => typeof c !== "string"))
+  ) {
+    problems.push("options.collaborators must be an array of up to 3 usernames");
+  }
+
+  const locationId = content.options["location_id"];
+  if (locationId !== undefined && typeof locationId !== "string") {
+    problems.push("options.location_id must be a string");
+  }
+
+  const audioName = content.options["audio_name"];
+  if (audioName !== undefined && typeof audioName !== "string") {
+    problems.push("options.audio_name must be a string");
+  }
+
   media.forEach((m, i) => {
     if (!m.url.startsWith("https://")) problems.push(`media ${i + 1}: Instagram can only fetch public https URLs`);
   });

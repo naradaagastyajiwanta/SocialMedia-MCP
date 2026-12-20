@@ -40,7 +40,7 @@ export function createTokenService({
     }
     try {
       const next = await auth.refresh({ accessToken: current, ...(refreshToken && { refreshToken }) });
-      accounts.updateTokens(account.id, next.accessToken, next.expiresAt, next.refreshToken);
+      accounts.updateTokens(account.id, next.accessToken, next.expiresAt, next.refreshToken, next.refreshExpiresAt);
       audit.record("refresh_token", { id: account.id, platform: account.platform, on: opts.reason ?? "demand" });
       return next.accessToken;
     } catch (e) {

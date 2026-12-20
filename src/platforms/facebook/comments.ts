@@ -52,5 +52,17 @@ export function createFacebookComments(api: FacebookApi): PlatformComments {
         );
       return { id: res.id };
     },
+
+    async hideComment({ commentId, hide, accessToken }) {
+      const idProblem = validateCommentId(commentId);
+      if (idProblem) throw new AppError("INVALID_INPUT", idProblem);
+      await api.hideComment(accessToken, commentId, hide);
+    },
+
+    async deleteComment({ commentId, accessToken }) {
+      const idProblem = validateCommentId(commentId);
+      if (idProblem) throw new AppError("INVALID_INPUT", idProblem);
+      await api.deleteObject(accessToken, commentId);
+    },
   };
 }

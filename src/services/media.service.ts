@@ -178,6 +178,21 @@ export function createMediaService({
       return { blob, size: file.size, contentType: file.contentType };
     },
 
+    /** Extends expiry of any local uploaded media URLs so scheduled posts keep their files until publish time. */
+    retainUntil(urls: string[], targetUnixSeconds: number, bufferSeconds = 86_400): number {
+      if (!publicBaseUrl) return 0;
+      const prefix = `${publicBaseUrl}/media/`;
+      const minExpiry = targetUnixSeconds + bufferSeconds;
+      let extended = 0;
+      for (const rawUrl of urls) {
+        if (!rawUrl.startsWith(prefix)) continue;
+        const name = rawUrl.slice(prefix.length).split(/[?#]/)[0] ?? "";
+        const m = MEDIA_FILE.exec(name);
+        if (m?.[1] && uploads.extendExpiry(m[1], minExpiry)) extended++;
+      }
+      return extended;
+    },
+
     /** Removes expired uploads and stale orphaned disk files. Safe to run often. */
     async purge(): Promise<number> {
       const expired = uploads.purgeExpired();

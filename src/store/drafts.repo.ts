@@ -10,7 +10,10 @@ export interface NewDraft extends DraftContent {
 }
 
 export type DraftPatch = Partial<
-  Pick<Draft, "accountIds" | "media" | "options" | "overrides" | "status" | "results" | "scheduledAt" | "caption">
+  Pick<
+    Draft,
+    "accountIds" | "media" | "options" | "overrides" | "status" | "results" | "scheduledAt" | "timezone" | "caption"
+  >
 >;
 
 type Row = Record<string, string | number | null | Uint8Array | bigint>;
@@ -23,6 +26,7 @@ const toDraft = (r: Row): Draft => ({
   options: JSON.parse(String(r["options"])) as Record<string, unknown>,
   overrides: JSON.parse(String(r["overrides"] ?? "{}")) as Record<string, PlatformOverride>,
   scheduledAt: r["scheduled_at"] === null ? null : Number(r["scheduled_at"]),
+  timezone: r["timezone"] === null || r["timezone"] === undefined ? null : String(r["timezone"]),
   status: String(r["status"]) as DraftStatus,
   results: JSON.parse(String(r["results"])) as Draft["results"],
   createdAt: Number(r["created_at"]),
@@ -119,12 +123,28 @@ export function createDraftsRepo(db: DatabaseSync) {
       };
     },
 
+    listScheduled(): Draft[] {
+      return db
+        .prepare("SELECT * FROM drafts WHERE status = 'scheduled' ORDER BY scheduled_at ASC, created_at ASC")
+        .all()
+        .map(toDraft);
+    },
+
+    listDueScheduled(nowSec: number = nowSeconds()): Draft[] {
+      return db
+        .prepare(
+          "SELECT * FROM drafts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ? ORDER BY scheduled_at ASC",
+        )
+        .all(nowSec)
+        .map(toDraft);
+    },
+
     update(id: string, patch: DraftPatch): Draft {
       const cur = find(id);
       if (!cur) throw new AppError("NOT_FOUND", `Draft ${id} not found`);
       const next = { ...cur, ...patch };
       db.prepare(
-        "UPDATE drafts SET account_ids=?, media=?, options=?, overrides=?, status=?, results=?, scheduled_at=?, caption=?, updated_at=? WHERE id=?",
+        "UPDATE drafts SET account_ids=?, media=?, options=?, overrides=?, status=?, results=?, scheduled_at=?, timezone=?, caption=?, updated_at=? WHERE id=?",
       ).run(
         JSON.stringify(next.accountIds),
         JSON.stringify(next.media),
@@ -133,6 +153,7 @@ export function createDraftsRepo(db: DatabaseSync) {
         next.status,
         JSON.stringify(next.results),
         next.scheduledAt,
+        next.timezone ?? null,
         next.caption,
         nowSeconds(),
         id,

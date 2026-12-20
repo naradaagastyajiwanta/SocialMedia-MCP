@@ -21,12 +21,18 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
   server.registerTool(
     "list_posts",
     {
-      description: "Most recent posts of an account with likes and comment counts.",
-      inputSchema: z.object({ account_id: account, limit }),
+      description:
+        "Most recent posts of an account with likes and comment counts. Pass `cursor` to paginate (returns `{ items, nextCursor }`).",
+      inputSchema: z.object({ account_id: account, limit, cursor: z.string().optional() }),
       annotations: readOnly,
     },
-    guard(ctx.logger, async ({ account_id, limit }) =>
-      okUntrusted(await ctx.readService.posts(account_id, limit), "list_posts"),
+    guard(ctx.logger, async ({ account_id, limit, cursor }) =>
+      okUntrusted(
+        cursor !== undefined
+          ? await ctx.readService.postsPage(account_id, { limit, cursor })
+          : await ctx.readService.posts(account_id, limit),
+        "list_posts",
+      ),
     ),
   );
 
@@ -41,14 +47,31 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
   );
 
   server.registerTool(
-    "list_comments",
+    "get_account_insights",
     {
-      description: "Comments on one post. Ids come from list_posts.",
-      inputSchema: z.object({ account_id: account, post_id: z.string(), limit }),
+      description:
+        "Account-level analytics over the last N days (e.g. YouTube watch time/retention, Instagram reach/followers, Facebook Page views).",
+      inputSchema: z.object({ account_id: account, days: z.number().int().min(1).max(90).default(7) }),
       annotations: readOnly,
     },
-    guard(ctx.logger, async ({ account_id, post_id, limit }) =>
-      okUntrusted(await ctx.readService.comments(account_id, post_id, limit), "list_comments"),
+    guard(ctx.logger, async ({ account_id, days }) => ok(await ctx.readService.accountInsights(account_id, days))),
+  );
+
+  server.registerTool(
+    "list_comments",
+    {
+      description:
+        "Comments on one post. Ids come from list_posts. Pass `cursor` to paginate (returns `{ items, nextCursor }`).",
+      inputSchema: z.object({ account_id: account, post_id: z.string(), limit, cursor: z.string().optional() }),
+      annotations: readOnly,
+    },
+    guard(ctx.logger, async ({ account_id, post_id, limit, cursor }) =>
+      okUntrusted(
+        cursor !== undefined
+          ? await ctx.readService.commentsPage(account_id, post_id, { limit, cursor })
+          : await ctx.readService.comments(account_id, post_id, limit),
+        "list_comments",
+      ),
     ),
   );
 }

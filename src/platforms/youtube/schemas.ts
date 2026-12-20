@@ -28,6 +28,7 @@ export const channelList = z.object({
 });
 
 export const playlistItems = z.object({
+  nextPageToken: z.string().optional(),
   items: z.array(z.object({ contentDetails: z.object({ videoId: z.string() }) })).default([]),
 });
 
@@ -36,34 +37,55 @@ export const videoList = z.object({
     .array(
       z.object({
         id: z.string(),
-        snippet: z.object({ title: z.string().optional(), publishedAt: z.string().optional() }).optional(),
+        snippet: z
+          .object({
+            title: z.string().optional(),
+            description: z.string().optional(),
+            categoryId: z.string().optional(),
+            tags: z.array(z.string()).optional(),
+            publishedAt: z.string().optional(),
+          })
+          .optional(),
         statistics: z.object({ viewCount: count, likeCount: count, commentCount: count }).optional(),
+        status: z
+          .object({ privacyStatus: z.string().optional(), selfDeclaredMadeForKids: z.boolean().optional() })
+          .optional(),
+        contentDetails: z.object({ duration: z.string().optional() }).optional(),
       }),
     )
     .default([]),
 });
 
+const commentItemSchema = z.object({
+  id: z.string(),
+  snippet: z.object({
+    textOriginal: z.string().optional(),
+    textDisplay: z.string().optional(),
+    authorDisplayName: z.string().optional(),
+    publishedAt: z.string().optional(),
+  }),
+});
+
 export const commentThreads = z.object({
+  nextPageToken: z.string().optional(),
   items: z
     .array(
       z.object({
         snippet: z.object({
-          topLevelComment: z.object({
-            id: z.string(),
-            snippet: z.object({
-              textOriginal: z.string().optional(),
-              textDisplay: z.string().optional(),
-              authorDisplayName: z.string().optional(),
-              publishedAt: z.string().optional(),
-            }),
-          }),
+          totalReplyCount: z.number().optional(),
+          topLevelComment: commentItemSchema,
         }),
+        replies: z.object({ comments: z.array(commentItemSchema).default([]) }).optional(),
       }),
     )
     .default([]),
 });
 
 export const uploadedVideo = z.object({ id: z.string() });
+export const analyticsReport = z.object({
+  columnHeaders: z.array(z.object({ name: z.string() })).default([]),
+  rows: z.array(z.array(z.union([z.string(), z.number()]))).default([]),
+});
 
 export const createdCommentThread = z.object({
   id: z.string(),

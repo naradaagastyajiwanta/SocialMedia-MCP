@@ -58,5 +58,17 @@ export function validateFacebook(content: DraftContent): string[] {
     problems.push("options.share_to_feed must be true or false");
   }
 
+  const sched = options["scheduled_publish_time"];
+  if (sched !== undefined) {
+    if (typeof sched !== "number" || !Number.isInteger(sched) || sched <= 0) {
+      problems.push("options.scheduled_publish_time must be a positive Unix timestamp (seconds)");
+    }
+  }
+
+  const firstComment = options["first_comment"];
+  if (firstComment !== undefined && (typeof firstComment !== "string" || firstComment.length > 8000)) {
+    problems.push("options.first_comment must be a string up to 8000 characters");
+  }
+
   return problems;
 }

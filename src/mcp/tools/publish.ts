@@ -38,6 +38,44 @@ export function registerPublishTools(server: McpServer, ctx: AppContext): void {
   );
 
   server.registerTool(
+    "update_post",
+    {
+      description:
+        "Update metadata, privacy, tags, or thumbnail of an existing published post (YouTube). " +
+        "Provide either `draft_id` or both `account_id` and `post_id`. Call first with confirm=false to get a preview and `confirmationToken`.",
+      inputSchema: z.object({
+        draft_id: z.string().optional(),
+        account_id: z.string().optional(),
+        post_id: z.string().optional(),
+        title: z.string().max(100).optional(),
+        description: z.string().max(5000).optional(),
+        tags: z.array(z.string()).optional(),
+        privacy: z.enum(["private", "unlisted", "public"]).optional(),
+        category_id: z.string().optional(),
+        thumbnail_url: z.url().optional(),
+        confirm: z.boolean().default(false),
+        confirmation_token: z.string().optional(),
+      }),
+      annotations: { destructiveHint: true },
+    },
+    guard(ctx.logger, async (a) => {
+      const input = {
+        ...(a.draft_id && { draftId: a.draft_id }),
+        ...(a.account_id && { accountId: a.account_id }),
+        ...(a.post_id && { postId: a.post_id }),
+        ...(a.title !== undefined && { title: a.title }),
+        ...(a.description !== undefined && { description: a.description }),
+        ...(a.tags !== undefined && { tags: a.tags }),
+        ...(a.privacy !== undefined && { privacy: a.privacy }),
+        ...(a.category_id !== undefined && { categoryId: a.category_id }),
+        ...(a.thumbnail_url !== undefined && { thumbnailUrl: a.thumbnail_url }),
+        ...(a.confirmation_token && { confirmationToken: a.confirmation_token }),
+      };
+      return ok(a.confirm ? await ctx.updatePostService.update(input) : ctx.updatePostService.preview(input));
+    }),
+  );
+
+  server.registerTool(
     "delete_post",
     {
       description:

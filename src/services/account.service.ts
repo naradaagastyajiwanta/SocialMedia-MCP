@@ -1,4 +1,5 @@
 import { AppError } from "../core/errors.js";
+import type { Account, AccountPreset } from "../domain/types.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
 import type { ConfirmationsRepo } from "../store/confirmations.repo.js";
@@ -63,6 +64,21 @@ export function createAccountService({ accounts, drafts, audit, confirmations }:
       accounts.remove(account.id);
       audit.record("disconnect_account", { id: account.id, platform: account.platform, handle: account.handle });
       return { disconnected: `${account.platform}/${account.handle}` };
+    },
+
+    setPreset(accountId: string, preset: AccountPreset): Account {
+      const existing = accounts.get(accountId);
+      if (!existing) throw new AppError("NOT_FOUND", `Account ${accountId} not found`);
+      if (preset.timezone) {
+        try {
+          new Intl.DateTimeFormat("en-US", { timeZone: preset.timezone }).format(new Date());
+        } catch {
+          throw new AppError("INVALID_INPUT", `Invalid IANA timezone: ${preset.timezone}`);
+        }
+      }
+      const updated = accounts.updatePreset(accountId, preset);
+      audit.record("set_account_preset", { id: accountId, platform: existing.platform, keys: Object.keys(preset) });
+      return updated;
     },
   };
 }

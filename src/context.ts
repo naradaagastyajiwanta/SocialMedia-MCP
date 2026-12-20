@@ -2,16 +2,20 @@ import type { Config } from "./config.js";
 import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
 import { downloadMedia } from "./core/media-download.js";
+import { createWebhookNotifier } from "./core/webhook.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
 import { createMediaService } from "./services/media.service.js";
 import { createAccountService } from "./services/account.service.js";
 import { createCommentService } from "./services/comment.service.js";
 import { createDeleteService } from "./services/delete.service.js";
 import { createDraftService } from "./services/draft.service.js";
+import { createHealthService } from "./services/health.service.js";
 import { createOAuthService } from "./services/oauth.service.js";
 import { createPublishService } from "./services/publish.service.js";
 import { createReadService } from "./services/read.service.js";
+import { createSchedulerService } from "./services/scheduler.service.js";
 import { createTokenService } from "./services/token.service.js";
+import { createUpdatePostService } from "./services/update-post.service.js";
 import { createAccountsRepo } from "./store/accounts.repo.js";
 import { createAuditRepo } from "./store/audit.repo.js";
 import { createConfirmationsRepo } from "./store/confirmations.repo.js";
@@ -27,7 +31,17 @@ export function createContext(
     "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok" | "facebook"
   > &
     Partial<
-      Pick<Config, "encKeyPrev" | "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds" | "appName" | "contactEmail">
+      Pick<
+        Config,
+        | "encKeyPrev"
+        | "mediaDir"
+        | "mediaMaxBytes"
+        | "mediaKeepSeconds"
+        | "appName"
+        | "contactEmail"
+        | "webhookUrl"
+        | "schedulerIntervalSeconds"
+      >
     >,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {
@@ -55,6 +69,8 @@ export function createContext(
         (await mediaService.openLocalMedia(url, opts.maxBytes)) ?? downloadMedia(url, opts),
     });
   const tokens = createTokenService({ accounts, adapters, audit, logger });
+  const webhook = createWebhookNotifier(config.webhookUrl, logger);
+  const publishService = createPublishService({ accounts, drafts, audit, adapters, logger, tokens, confirmations });
   return {
     logger,
     branding: {
@@ -69,7 +85,19 @@ export function createContext(
     tokens,
     mediaService,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
-    publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens, confirmations }),
+    publishService,
+    schedulerService: createSchedulerService({
+      accounts,
+      drafts,
+      audit,
+      confirmations,
+      mediaService,
+      publishService,
+      logger,
+      webhook,
+    }),
+    healthService: createHealthService({ accounts, adapters, tokens }),
+    updatePostService: createUpdatePostService({ accounts, drafts, audit, adapters, tokens, confirmations }),
     accountService: createAccountService({ accounts, drafts, audit, confirmations }),
     commentService: createCommentService({ accounts, adapters, audit, tokens, confirmations }),
     deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens, confirmations }),

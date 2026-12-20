@@ -13,15 +13,18 @@ export function createAuditRepo(db: DatabaseSync) {
       );
     },
 
-    recent(limit = 50): { at: number; action: string; detail: unknown }[] {
-      return db
-        .prepare("SELECT at, action, detail FROM audit_log ORDER BY id DESC LIMIT ?")
-        .all(limit)
-        .map((r) => ({
-          at: Number(r["at"]),
-          action: String(r["action"]),
-          detail: JSON.parse(String(r["detail"])) as unknown,
-        }));
+    recent(limit = 50, action?: string): { at: number; action: string; detail: unknown }[] {
+      const safeLimit = Math.max(1, Math.min(limit, 200));
+      const rows = action
+        ? db
+            .prepare("SELECT at, action, detail FROM audit_log WHERE action = ? ORDER BY id DESC LIMIT ?")
+            .all(action, safeLimit)
+        : db.prepare("SELECT at, action, detail FROM audit_log ORDER BY id DESC LIMIT ?").all(safeLimit);
+      return rows.map((r) => ({
+        at: Number(r["at"]),
+        action: String(r["action"]),
+        detail: JSON.parse(String(r["detail"])) as unknown,
+      }));
     },
   };
 }

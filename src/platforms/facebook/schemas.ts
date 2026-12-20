@@ -48,6 +48,13 @@ export const reelStatus = z.object({
   }),
 });
 
+const pagingSchema = z
+  .object({
+    cursors: z.object({ after: z.string().optional(), before: z.string().optional() }).optional(),
+    next: z.string().optional(),
+  })
+  .optional();
+
 export const postList = z.object({
   data: z.array(
     z.object({
@@ -60,6 +67,7 @@ export const postList = z.object({
       comments: z.object({ summary: z.object({ total_count: z.number().optional() }).optional() }).optional(),
     }),
   ),
+  paging: pagingSchema,
 });
 
 export const insightValue = z.union([z.number(), z.record(z.string(), z.number())]);
@@ -81,6 +89,7 @@ export const comments = z.object({
       from: z.object({ name: z.string().optional() }).optional(),
     }),
   ),
+  paging: pagingSchema,
 });
 
 /** Meta error envelope: { error: { message, error_user_msg, type, code, error_subcode } } */

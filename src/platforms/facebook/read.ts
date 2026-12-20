@@ -10,6 +10,7 @@ export const INSIGHT_METRICS = [
   "post_clicks",
   "post_reactions_by_type_total",
 ];
+export const PAGE_INSIGHT_METRICS = ["page_media_view", "page_post_engagements", "page_follows"];
 
 function flattenInsights(data: Awaited<ReturnType<FacebookApi["postInsights"]>>["data"]): Insight[] {
   const out: Insight[] = [];
@@ -27,7 +28,53 @@ function flattenInsights(data: Awaited<ReturnType<FacebookApi["postInsights"]>>[
   return out;
 }
 
+function sumPageInsights(data: Awaited<ReturnType<FacebookApi["pageInsights"]>>["data"]): Insight[] {
+  const out: Insight[] = [];
+  for (const item of data) {
+    const nums = (item.values ?? []).map((v) => v.value).filter((v): v is number => typeof v === "number");
+    if (nums.length > 0) out.push({ name: item.name, value: nums.reduce((a, b) => a + b, 0) });
+  }
+  return out;
+}
+
 export function createFacebookReader(api: FacebookApi): PlatformReader {
+  const listPostsPage: NonNullable<PlatformReader["listPostsPage"]> = async (
+    { account, accessToken },
+    { limit, cursor },
+  ) => {
+    if (!account.externalId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
+    const res = await api.listPosts(accessToken, account.externalId, limit, cursor);
+    return {
+      items: res.data.map((p) => ({
+        id: p.id,
+        mediaType: p.attachments?.data[0]?.media_type ?? "status",
+        ...(p.message !== undefined && { caption: p.message }),
+        ...(p.permalink_url !== undefined && { permalink: p.permalink_url }),
+        ...(p.created_time !== undefined && { postedAt: p.created_time }),
+        ...(p.likes?.summary?.total_count !== undefined && { likes: p.likes.summary.total_count }),
+        ...(p.comments?.summary?.total_count !== undefined && { comments: p.comments.summary.total_count }),
+      })),
+      ...(res.paging?.next && res.paging.cursors?.after && { nextCursor: res.paging.cursors.after }),
+    };
+  };
+
+  const listCommentsPage: NonNullable<PlatformReader["listCommentsPage"]> = async (
+    { accessToken },
+    postId,
+    { limit, cursor },
+  ) => {
+    const res = await api.listComments(accessToken, postId, limit, cursor);
+    return {
+      items: res.data.map((c) => ({
+        id: c.id,
+        text: c.message,
+        ...(c.from?.name !== undefined && { username: c.from.name }),
+        ...(c.created_time !== undefined && { timestamp: c.created_time }),
+      })),
+      ...(res.paging?.next && res.paging.cursors?.after && { nextCursor: res.paging.cursors.after }),
+    };
+  };
+
   return {
     async getProfile({ account, accessToken }) {
       if (!account.externalId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
@@ -41,19 +88,8 @@ export function createFacebookReader(api: FacebookApi): PlatformReader {
       };
     },
 
-    async listPosts({ account, accessToken }, { limit }) {
-      if (!account.externalId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
-      const { data } = await api.listPosts(accessToken, account.externalId, limit);
-      return data.map((p) => ({
-        id: p.id,
-        mediaType: p.attachments?.data[0]?.media_type ?? "status",
-        ...(p.message !== undefined && { caption: p.message }),
-        ...(p.permalink_url !== undefined && { permalink: p.permalink_url }),
-        ...(p.created_time !== undefined && { postedAt: p.created_time }),
-        ...(p.likes?.summary?.total_count !== undefined && { likes: p.likes.summary.total_count }),
-        ...(p.comments?.summary?.total_count !== undefined && { comments: p.comments.summary.total_count }),
-      }));
-    },
+    listPosts: async (ctx, opts) => (await listPostsPage(ctx, opts)).items,
+    listPostsPage,
 
     async getPostInsights({ accessToken }, postId) {
       try {
@@ -74,14 +110,34 @@ export function createFacebookReader(api: FacebookApi): PlatformReader {
       }
     },
 
-    async listComments({ accessToken }, postId, { limit }) {
-      const { data } = await api.listComments(accessToken, postId, limit);
-      return data.map((c) => ({
-        id: c.id,
-        text: c.message,
-        ...(c.from?.name !== undefined && { username: c.from.name }),
-        ...(c.created_time !== undefined && { timestamp: c.created_time }),
-      }));
+    async getAccountInsights({ account, accessToken }, { days }) {
+      if (!account.externalId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
+      const until = Math.floor(Date.now() / 1000);
+      const since = until - Math.max(1, days) * 86_400;
+      try {
+        return sumPageInsights(
+          (await api.pageInsights(accessToken, account.externalId, PAGE_INSIGHT_METRICS, since, until)).data,
+        );
+      } catch (e) {
+        if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
+        const found: Insight[] = [];
+        for (const metric of PAGE_INSIGHT_METRICS) {
+          try {
+            found.push(
+              ...sumPageInsights(
+                (await api.pageInsights(accessToken, account.externalId, [metric], since, until)).data,
+              ),
+            );
+          } catch (inner) {
+            if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
+          }
+        }
+        if (found.length === 0) throw e;
+        return found;
+      }
     },
+
+    listComments: async (ctx, postId, opts) => (await listCommentsPage(ctx, postId, opts)).items,
+    listCommentsPage,
   };
 }

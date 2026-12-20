@@ -44,6 +44,25 @@ export function validateYoutube(c: DraftContent): string[] {
     problems.push("options.tags must be a list of strings");
   else if (Array.isArray(tags) && tags.join("").length > MAX_TAGS_CHARS)
     problems.push(`tags are over ${MAX_TAGS_CHARS} characters in total`);
+
+  const thumb = opt(c, "thumbnail_url");
+  if (thumb !== undefined && (typeof thumb !== "string" || !thumb.startsWith("https://"))) {
+    problems.push("options.thumbnail_url must be a public https:// URL");
+  }
+
+  const playlistId = opt(c, "playlist_id");
+  if (playlistId !== undefined && (typeof playlistId !== "string" || !playlistId.trim())) {
+    problems.push("options.playlist_id must be a non-empty string");
+  }
+
+  const publishAt = opt(c, "publish_at");
+  if (publishAt !== undefined) {
+    const ms = typeof publishAt === "string" ? Date.parse(publishAt) : NaN;
+    if (!Number.isFinite(ms)) problems.push("options.publish_at must be a valid ISO-8601 timestamp");
+    else if (privacy !== undefined && privacy !== "private") {
+      problems.push('options.publish_at requires options.privacy="private" (or omitted)');
+    }
+  }
   return problems;
 }
 
@@ -52,6 +71,7 @@ export function youtubeMetadata(d: Pick<Draft, "caption" | "options" | "media">)
   const c = d as DraftContent;
   const tags = opt(c, "tags");
   const category = opt(c, "category_id");
+  const publishAt = opt(c, "publish_at");
   return {
     snippet: {
       title: youtubeTitle(c),
@@ -59,6 +79,10 @@ export function youtubeMetadata(d: Pick<Draft, "caption" | "options" | "media">)
       categoryId: typeof category === "string" && /^\d+$/.test(category) ? category : "22",
       ...(Array.isArray(tags) && tags.length > 0 && { tags }),
     },
-    status: { privacyStatus: youtubePrivacy(c), selfDeclaredMadeForKids: opt(c, "made_for_kids") === true },
+    status: {
+      privacyStatus: typeof publishAt === "string" ? "private" : youtubePrivacy(c),
+      selfDeclaredMadeForKids: opt(c, "made_for_kids") === true,
+      ...(typeof publishAt === "string" && { publishAt }),
+    },
   };
 }

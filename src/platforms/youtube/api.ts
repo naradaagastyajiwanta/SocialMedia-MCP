@@ -7,7 +7,9 @@ import * as schema from "./schemas.js";
 const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
 const API = "https://www.googleapis.com/youtube/v3";
+const ANALYTICS_API = "https://youtubeanalytics.googleapis.com/v2/reports";
 const UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos";
+const THUMBNAIL_UPLOAD = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
 
 const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"]);
 
@@ -126,10 +128,15 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
       return parse(schema.channelList, await get("channels", token, { part, mine: "true" }), "channel");
     },
 
-    async playlistItems(token: string, playlistId: string, limit: number) {
+    async playlistItems(token: string, playlistId: string, limit: number, pageToken?: string) {
       return parse(
         schema.playlistItems,
-        await get("playlistItems", token, { part: "contentDetails", playlistId, maxResults: String(limit) }),
+        await get("playlistItems", token, {
+          part: "contentDetails",
+          playlistId,
+          maxResults: String(limit),
+          ...(pageToken && { pageToken }),
+        }),
         "uploads",
       );
     },
@@ -138,9 +145,67 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
       return parse(schema.videoList, await get("videos", token, { part, id: ids.join(",") }), "videos");
     },
 
-    async commentThreads(token: string, videoId: string, limit: number) {
-      const params = { part: "snippet", videoId, maxResults: String(limit), textFormat: "plainText" };
+    async commentThreads(token: string, videoId: string, limit: number, pageToken?: string, includeReplies = false) {
+      const params = {
+        part: includeReplies ? "snippet,replies" : "snippet",
+        videoId,
+        maxResults: String(limit),
+        textFormat: "plainText",
+        ...(pageToken && { pageToken }),
+      };
       return parse(schema.commentThreads, await get("commentThreads", token, params), "comments");
+    },
+
+    /** Deletes a comment (50 quota units). Answers 204. */
+    async deleteComment(token: string, commentId: string): Promise<void> {
+      await httpRequest(`${API}/comments?${new URLSearchParams({ id: commentId })}`, {
+        ...base,
+        method: "DELETE",
+        headers: bearer(token),
+      });
+    },
+
+    /** Updates video metadata/status via videos.update. */
+    async updateVideo(token: string, video: object) {
+      const raw = await httpJson(`${API}/videos?part=snippet,status`, {
+        ...base,
+        method: "PUT",
+        body: JSON.stringify(video),
+        headers: { ...bearer(token), "content-type": "application/json; charset=UTF-8" },
+      });
+      return parse(schema.uploadedVideo, raw, "update video");
+    },
+
+    /** Uploads a custom thumbnail (JPEG/PNG). */
+    async setThumbnail(token: string, videoId: string, blob: Blob, contentType: string): Promise<void> {
+      await httpRequest(`${THUMBNAIL_UPLOAD}?${new URLSearchParams({ videoId, uploadType: "media" })}`, {
+        ...base,
+        method: "POST",
+        body: blob,
+        headers: { ...bearer(token), "content-type": contentType },
+        timeoutMs: 60_000,
+      });
+    },
+
+    /** Adds a video to a playlist. */
+    async addToPlaylist(token: string, playlistId: string, videoId: string): Promise<void> {
+      await httpJson(`${API}/playlistItems?part=snippet`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({
+          snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } },
+        }),
+        headers: { ...bearer(token), "content-type": "application/json; charset=UTF-8" },
+      });
+    },
+
+    /** Queries YouTube Analytics API v2 reports. */
+    async analyticsReport(token: string, params: Record<string, string>) {
+      return parse(
+        schema.analyticsReport,
+        await httpJson(`${ANALYTICS_API}?${new URLSearchParams(params)}`, { ...base, headers: bearer(token) }),
+        "analytics report",
+      );
     },
 
     /** Posts a top-level comment on a video (50 quota units). NEVER retried. */
@@ -204,6 +269,40 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
         maxBytes: 1024 * 1024,
       });
       return parse(schema.uploadedVideo, raw, "upload");
+    },
+
+    /** Sends one chunk of a resumable upload. Handles HTTP 308 (Resume Incomplete) and final 200/201. Never retried. */
+    async sendVideoChunk(
+      token: string,
+      uploadUrl: string,
+      chunk: Blob,
+      rangeHeader: string,
+      contentType: string,
+    ): Promise<{ id: string } | undefined> {
+      const doFetch = opts.fetch ?? fetch;
+      let res: Response;
+      try {
+        res = await doFetch(uploadUrl, {
+          method: "PUT",
+          body: chunk,
+          headers: { ...bearer(token), "content-type": contentType, "content-range": rangeHeader },
+          signal: AbortSignal.timeout(10 * 60_000),
+        });
+      } catch (e) {
+        throw new AppError("NETWORK", "Network request failed or timed out during chunk upload", { cause: e });
+      }
+      if (res.status === 308) {
+        await res.body?.cancel().catch(() => undefined);
+        return undefined;
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw (
+          mapGoogleError(res.status, text) ??
+          new AppError("PLATFORM_REJECTED", `YouTube chunk upload HTTP ${res.status}`)
+        );
+      }
+      return parse(schema.uploadedVideo, (await res.json()) as unknown, "upload");
     },
   };
 }

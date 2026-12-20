@@ -30,6 +30,7 @@ describe("MCP tools", () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
       "cancel_draft",
+      "cancel_scheduled",
       "connect_account",
       "create_comment",
       "create_draft",
@@ -37,18 +38,26 @@ describe("MCP tools", () => {
       "delete_post",
       "disconnect_account",
       "duplicate_draft",
+      "get_account_insights",
       "get_draft",
       "get_post_insights",
       "get_profile_stats",
       "get_publish_status",
+      "get_token_health",
       "list_accounts",
+      "list_audit_log",
       "list_comments",
       "list_drafts",
       "list_posts",
+      "list_scheduled",
+      "moderate_comment",
       "publish_draft",
       "reply_comment",
       "request_upload",
+      "schedule_post",
+      "set_account_preset",
       "update_draft",
+      "update_post",
     ]);
   });
 

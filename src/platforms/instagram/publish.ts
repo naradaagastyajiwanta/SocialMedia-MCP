@@ -62,14 +62,51 @@ async function createSingle(
   draft: Draft,
   t: PublishTuning,
 ) {
+  const collaborators = draft.options["collaborators"];
+  const locationId = draft.options["location_id"];
+  const altText = typeof draft.options["alt_text"] === "string" ? draft.options["alt_text"] : undefined;
+  const shared: Params = {
+    ...(typeof locationId === "string" && locationId && { location_id: locationId }),
+    ...(Array.isArray(collaborators) &&
+      collaborators.length > 0 && {
+        collaborators: JSON.stringify(collaborators.filter((c): c is string => typeof c === "string")),
+      }),
+  };
+
+  if (draft.options["media_type"] === "story") {
+    const story: Params =
+      item.type === "image"
+        ? { media_type: "STORIES", image_url: item.url }
+        : { media_type: "STORIES", video_url: item.url };
+    const c = await api.createContainer(accessToken, igId, story);
+    await waitUntilFinished(api, accessToken, c.id, t, item.type);
+    return c;
+  }
+
   if (item.type === "image") {
-    const c = await api.createContainer(accessToken, igId, { image_url: item.url, ...captionOf(draft) });
+    const c = await api.createContainer(accessToken, igId, {
+      image_url: item.url,
+      ...captionOf(draft),
+      ...(altText && { alt_text: altText }),
+      ...shared,
+    });
     await waitUntilFinished(api, accessToken, c.id, t, "image");
     return c;
   }
   const shareToFeed = draft.options["share_to_feed"];
-  const reel: Params = { media_type: "REELS", video_url: item.url, ...captionOf(draft) };
-  if (typeof shareToFeed === "boolean") reel["share_to_feed"] = String(shareToFeed);
+  const coverUrl = draft.options["cover_url"];
+  const thumbOffset = draft.options["thumb_offset"];
+  const audioName = draft.options["audio_name"];
+  const reel: Params = {
+    media_type: "REELS",
+    video_url: item.url,
+    ...captionOf(draft),
+    ...(typeof shareToFeed === "boolean" && { share_to_feed: String(shareToFeed) }),
+    ...(typeof coverUrl === "string" && { cover_url: coverUrl }),
+    ...(typeof thumbOffset === "number" && Number.isInteger(thumbOffset) && { thumb_offset: String(thumbOffset) }),
+    ...(typeof audioName === "string" && { audio_name: audioName }),
+    ...shared,
+  };
   const c = await api.createContainer(accessToken, igId, reel);
   await waitUntilFinished(api, accessToken, c.id, t);
   return c;
@@ -82,11 +119,13 @@ async function createCarousel(
   draft: Draft,
   t: PublishTuning,
 ) {
+  const altTexts = Array.isArray(draft.options["alt_text"]) ? draft.options["alt_text"] : undefined;
   const children: string[] = [];
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    const alt = typeof altTexts?.[index] === "string" ? altTexts[index] : undefined;
     const params: Params =
       item.type === "image"
-        ? { image_url: item.url, is_carousel_item: "true" }
+        ? { image_url: item.url, is_carousel_item: "true", ...(alt && { alt_text: alt }) }
         : { media_type: "VIDEO", video_url: item.url, is_carousel_item: "true" };
     const child = await api.createContainer(accessToken, igId, params);
     await waitUntilFinished(api, accessToken, child.id, t, item.type);

@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import type { Crypto } from "../core/crypto.js";
 import { AppError } from "../core/errors.js";
-import type { Account } from "../domain/types.js";
+import type { Account, AccountPreset } from "../domain/types.js";
 import { nowSeconds } from "./db.js";
 
 export interface NewAccount {
@@ -12,6 +12,7 @@ export interface NewAccount {
   accessToken: string;
   refreshToken?: string;
   expiresAt?: number;
+  refreshExpiresAt?: number | null;
   meta?: Record<string, unknown>;
 }
 
@@ -23,6 +24,9 @@ const toAccount = (r: Row): Account => ({
   handle: String(r["handle"]),
   externalId: r["external_id"] === null ? null : String(r["external_id"]),
   expiresAt: r["expires_at"] === null ? null : Number(r["expires_at"]),
+  refreshExpiresAt:
+    r["refresh_expires_at"] === null || r["refresh_expires_at"] === undefined ? null : Number(r["refresh_expires_at"]),
+  preset: JSON.parse(String(r["preset"] ?? "{}")) as AccountPreset,
   meta: JSON.parse(String(r["meta"])) as Record<string, unknown>,
   createdAt: Number(r["created_at"]),
 });
@@ -54,11 +58,19 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
       const refresh = a.refreshToken ? crypto.encrypt(a.refreshToken) : null;
       if (existing) {
         db.prepare(
-          "UPDATE accounts SET handle=?, access_token_enc=?, refresh_token_enc=COALESCE(?, refresh_token_enc), expires_at=?, meta=? WHERE id=?",
-        ).run(a.handle, access, refresh, a.expiresAt ?? null, JSON.stringify(a.meta ?? {}), id);
+          "UPDATE accounts SET handle=?, access_token_enc=?, refresh_token_enc=COALESCE(?, refresh_token_enc), expires_at=?, refresh_expires_at=COALESCE(?, refresh_expires_at), meta=? WHERE id=?",
+        ).run(
+          a.handle,
+          access,
+          refresh,
+          a.expiresAt ?? null,
+          a.refreshExpiresAt ?? null,
+          JSON.stringify(a.meta ?? {}),
+          id,
+        );
       } else {
         db.prepare(
-          "INSERT INTO accounts (id, platform, handle, external_id, access_token_enc, refresh_token_enc, expires_at, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO accounts (id, platform, handle, external_id, access_token_enc, refresh_token_enc, expires_at, refresh_expires_at, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
         ).run(
           id,
           a.platform,
@@ -67,6 +79,7 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
           access,
           refresh,
           a.expiresAt ?? null,
+          a.refreshExpiresAt ?? null,
           JSON.stringify(a.meta ?? {}),
           nowSeconds(),
         );
@@ -74,12 +87,29 @@ export function createAccountsRepo(db: DatabaseSync, crypto: Crypto) {
       return id;
     },
 
-    /** Replaces the stored token after a refresh. */
+    updatePreset(id: string, preset: AccountPreset): Account {
+      const res = db.prepare("UPDATE accounts SET preset=? WHERE id=?").run(JSON.stringify(preset), id);
+      if (Number(res.changes) !== 1) throw new AppError("NOT_FOUND", `Account ${id} not found`);
+      return this.get(id) as Account;
+    },
+
     /** Replaces the stored tokens after a refresh. The refresh token is kept unless the platform rotated it. */
-    updateTokens(id: string, accessToken: string, expiresAt: number | null, refreshToken?: string): void {
+    updateTokens(
+      id: string,
+      accessToken: string,
+      expiresAt: number | null,
+      refreshToken?: string,
+      refreshExpiresAt?: number | null,
+    ): void {
       db.prepare(
-        "UPDATE accounts SET access_token_enc=?, expires_at=?, refresh_token_enc=COALESCE(?, refresh_token_enc) WHERE id=?",
-      ).run(crypto.encrypt(accessToken), expiresAt, refreshToken ? crypto.encrypt(refreshToken) : null, id);
+        "UPDATE accounts SET access_token_enc=?, expires_at=?, refresh_token_enc=COALESCE(?, refresh_token_enc), refresh_expires_at=COALESCE(?, refresh_expires_at) WHERE id=?",
+      ).run(
+        crypto.encrypt(accessToken),
+        expiresAt,
+        refreshToken ? crypto.encrypt(refreshToken) : null,
+        refreshExpiresAt ?? null,
+        id,
+      );
     },
 
     getRefreshToken(id: string): string | undefined {

@@ -99,12 +99,42 @@ export function createInstagramApi(opts: InstagramApiOptions = {}) {
       return parse(schema.profile, await get(`${GRAPH}/me`, { fields, access_token: token }), "profile");
     },
 
-    async listMedia(token: string, limit: number) {
+    async listMedia(token: string, limit: number, after?: string) {
       const fields = "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count";
       return parse(
         schema.mediaList,
-        await get(`${GRAPH}/me/media`, { fields, limit: String(limit), access_token: token }),
+        await get(`${GRAPH}/me/media`, {
+          fields,
+          limit: String(limit),
+          access_token: token,
+          ...(after && { after }),
+        }),
         "media list",
+      );
+    },
+
+    async accountInsights(token: string, igId: string, metrics: string[], since: number, until: number) {
+      return parse(
+        schema.insights,
+        await get(`${GRAPH}/${igId}/insights`, {
+          metric: metrics.join(","),
+          period: "day",
+          since: String(since),
+          until: String(until),
+          access_token: token,
+        }),
+        "account insights",
+      );
+    },
+
+    async publishingLimit(token: string, igId: string) {
+      return parse(
+        schema.publishingLimit,
+        await get(`${GRAPH}/${igId}/content_publishing_limit`, {
+          fields: "quota_usage,config",
+          access_token: token,
+        }),
+        "publishing limit",
       );
     },
 
@@ -116,13 +146,36 @@ export function createInstagramApi(opts: InstagramApiOptions = {}) {
       );
     },
 
-    async listComments(token: string, mediaId: string, limit: number) {
+    async listComments(token: string, mediaId: string, limit: number, after?: string) {
       const fields = "id,text,timestamp,username";
       return parse(
         schema.comments,
-        await get(`${GRAPH}/${mediaId}/comments`, { fields, limit: String(limit), access_token: token }),
+        await get(`${GRAPH}/${mediaId}/comments`, {
+          fields,
+          limit: String(limit),
+          access_token: token,
+          ...(after && { after }),
+        }),
         "comments",
       );
+    },
+
+    /** Hides or unhides a comment. */
+    async hideComment(token: string, commentId: string, hide: boolean) {
+      return parse(
+        schema.successOnly,
+        await post(`${GRAPH}/${commentId}`, { hide: String(hide), access_token: token }),
+        "hide comment",
+      );
+    },
+
+    /** Permanently deletes a comment. */
+    async deleteComment(token: string, commentId: string) {
+      const raw = await httpJson(`${GRAPH}/${commentId}?${new URLSearchParams({ access_token: token })}`, {
+        ...base,
+        method: "DELETE",
+      });
+      return parse(schema.successOnly, raw, "delete comment");
     },
 
     /** Posts a top-level comment on a media object. NEVER retried to avoid duplicate comments. */

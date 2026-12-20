@@ -64,4 +64,33 @@ export function registerCommentTools(server: McpServer, ctx: AppContext): void {
       ),
     ),
   );
+
+  server.registerTool(
+    "moderate_comment",
+    {
+      description:
+        "Hide, unhide, or delete an existing comment (Instagram, Facebook Pages hide/unhide/delete; YouTube delete). " +
+        "Call first with confirm=false to get a preview and `confirmationToken`, then call with confirm=true and `confirmation_token` after approval.",
+      inputSchema: z.object({
+        account_id: account,
+        comment_id: z.string().min(1),
+        action: z.enum(["hide", "unhide", "delete"]),
+        confirm: z.boolean().default(false),
+        confirmation_token: z.string().optional(),
+      }),
+      annotations: { destructiveHint: true },
+    },
+    guard(ctx.logger, async ({ account_id, comment_id, action, confirm, confirmation_token }) =>
+      ok(
+        confirm
+          ? await ctx.commentService.moderate({
+              accountId: account_id,
+              commentId: comment_id,
+              action,
+              confirmationToken: confirmation_token ?? "",
+            })
+          : ctx.commentService.previewModerate({ accountId: account_id, commentId: comment_id, action }),
+      ),
+    ),
+  );
 }

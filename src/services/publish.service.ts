@@ -98,8 +98,17 @@ export function createPublishService({
     const adapter = adapters[account.platform];
     if (!adapter) return { ok: false, error: `${account.platform} is not supported` };
     try {
-      const resolved = { ...draft, ...resolveDraftForAccount(draft, account) };
-      return await adapter.publish({ account, draft: resolved, accessToken: await tokens.freshAccessToken(account) });
+      const resolved = resolveDraftForAccount(draft, account);
+      const mergedDraft = {
+        ...draft,
+        caption: resolved.caption,
+        options: { ...(account.preset?.defaultOptions ?? {}), ...resolved.options },
+      };
+      return await adapter.publish({
+        account,
+        draft: mergedDraft,
+        accessToken: await tokens.freshAccessToken(account),
+      });
     } catch (e) {
       const err = toAppError(e);
       if (err.code === "INTERNAL")
