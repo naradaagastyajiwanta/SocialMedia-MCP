@@ -1,0 +1,18 @@
+{
+  "value": {
+    "video": "urn:li:video:C5505AQ789",
+    "uploadToken": "tok-up-1",
+    "uploadInstructions": [
+      {
+        "uploadUrl": "https://www.linkedin.com/dms-uploads/sp/v2/video/part1",
+        "firstByte": 0,
+        "lastByte": 4
+      },
+      {
+        "uploadUrl": "https://www.linkedin.com/dms-uploads/sp/v2/video/part2",
+        "firstByte": 5,
+        "lastByte": 9
+      }
+    ]
+  }
+}

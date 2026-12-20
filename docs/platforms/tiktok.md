@@ -62,6 +62,12 @@ Menggunakan mekanisme **`FILE_UPLOAD`**: unduh video dari URL publik `https://` 
 | Upload biner       | `PUT <upload_url>` (`Content-Range`, tanpa header Authorization)       |
 | Cek status         | `POST https://open.tiktokapis.com/v2/post/publish/status/fetch/`       |
 
+## Upgrade Fase 4: Photo Post / Slideshow & Pemantauan Refresh
+
+- **Photo Carousel (`POST /v2/post/publish/content/init/`):** Mendukung 1–35 gambar JPEG/WEBP (`PULL_FROM_URL`, menolak `.png`). Opsi tambahan: `title` (≤ 90 karakter), `photo_cover_index`, `auto_add_music`, `is_aigc`.
+- **Masa Aktif Refresh Token:** Menyimpan `refresh_expires_in` ke `accounts.refresh_expires_at` agar `get_token_health` dapat memperingatkan sebelum batas 365 hari habis.
+- **Profil:** Mengambil `likes_count` dan mengeksposnya sebagai `totalLikes` pada `get_profile_stats`.
+
 ## Hasil uji nyata (menunggu app TikTok)
 
 Belum diuji nyata (menunggu pembuatan & persetujuan app di TikTok Developer Portal):

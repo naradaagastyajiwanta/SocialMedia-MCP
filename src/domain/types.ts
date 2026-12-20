@@ -1,6 +1,6 @@
 /** Types shared by store, services and platform adapters. No logic here. */
 
-export type MediaType = "image" | "video";
+export type MediaType = "image" | "video" | "document";
 
 export interface MediaItem {
   url: string;

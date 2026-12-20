@@ -15,7 +15,11 @@ export function registerMediaTools(server: McpServer, ctx: AppContext): void {
         "Only if you cannot (no file access, or the network blocks the domain), give the user `webUploadUrl` (for browser) or the `curl` command. " +
         "Never ask the user to paste file contents into the chat. The file is deleted automatically after a while.",
       inputSchema: z.object({
-        filename: z.string().min(1).max(200).describe("Name with extension: .mp4, .mov, .jpg, .jpeg or .png"),
+        filename: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("Name with extension: .mp4, .mov, .jpg, .jpeg, .png, .webp, or .pdf"),
       }),
     },
     guard(ctx.logger, ({ filename }) => ok(ctx.mediaService.requestUpload(filename))),

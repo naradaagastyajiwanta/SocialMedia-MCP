@@ -117,8 +117,53 @@ async function waitForPublish(
   );
 }
 
+async function publishPhotoPost(
+  api: TiktokApi,
+  token: string,
+  draft: Draft,
+  tuning: PublishTuning,
+): Promise<PublishResult> {
+  const mode = tiktokMode(draft);
+  const privacy = tiktokPrivacy(draft);
+  if (mode === "direct") {
+    const creator = await api.creatorInfo(token);
+    if (!creator.privacy_level_options.includes(privacy)) {
+      throw new AppError(
+        "PLATFORM_REJECTED",
+        `TikTok account does not allow privacy "${privacy}". Allowed: ${creator.privacy_level_options.join(", ")}`,
+      );
+    }
+  }
+  const coverIndex = typeof draft.options["photo_cover_index"] === "number" ? draft.options["photo_cover_index"] : 0;
+  const title = typeof draft.options["title"] === "string" ? draft.options["title"] : undefined;
+  const body = {
+    post_mode: mode === "inbox" ? "MEDIA_UPLOAD" : "DIRECT_POST",
+    media_type: "PHOTO",
+    post_info: {
+      ...(title && { title }),
+      ...(draft.caption && { description: draft.caption }),
+      privacy_level: privacy,
+      ...(typeof draft.options["disable_comment"] === "boolean" && {
+        disable_comment: draft.options["disable_comment"],
+      }),
+      ...(typeof draft.options["auto_add_music"] === "boolean" && {
+        auto_add_music: draft.options["auto_add_music"],
+      }),
+    },
+    source_info: {
+      source: "PULL_FROM_URL",
+      photo_images: draft.media.map((m) => m.url),
+      photo_cover_index: coverIndex,
+    },
+    ...(typeof draft.options["is_aigc"] === "boolean" && { is_aigc: draft.options["is_aigc"] }),
+  };
+  const init = await api.initPhotoPost(token, body);
+  return waitForPublish(api, token, init.publish_id, tuning);
+}
+
 /**
  * Downloads the video, initializes Direct Post or Inbox upload, streams chunks sequentially, and polls status.
+ * Photo posts use TikTok's PULL_FROM_URL `/v2/post/publish/content/init/` endpoint.
  * Binary PUT chunks are never retried automatically to avoid corrupting or duplicating uploads.
  */
 export async function publishToTiktok(
@@ -129,6 +174,9 @@ export async function publishToTiktok(
   tuning: PublishTuning = DEFAULT_TUNING,
   maxVideoBytes = MAX_VIDEO_BYTES,
 ): Promise<PublishResult> {
+  if (draft.media.length > 0 && draft.media.every((m) => m.type === "image")) {
+    return publishPhotoPost(api, token, draft, tuning);
+  }
   const video = draft.media[0];
   if (draft.media.length !== 1 || video?.type !== "video")
     throw new AppError("INVALID_INPUT", "TikTok needs exactly one video");

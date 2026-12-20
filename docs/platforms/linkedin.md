@@ -46,6 +46,12 @@ Belum diuji nyata:
 - [ ] Posting dengan gambar (`assets?action=registerUpload` lalu `PUT`). Downloader media sudah terbukti pada YouTube.
 - [ ] Perilaku untuk Company Page (di luar cakupan).
 
+## Migrasi ke Versioned REST API (Fase 4)
+
+- Endpoint utama dimigrasikan ke `https://api.linkedin.com/rest` dengan header wajib `Linkedin-Version: 202611` dan `X-Restli-Protocol-Version: 2.0.0` (endpoint OpenID Connect `GET /v2/userinfo` tetap di `/v2/userinfo`).
+- Mendukung: teks, kartu artikel (`options.article_url`, `article_title`, `article_description`), gambar tunggal atau multi-gambar 2–20 (`/rest/images`), video chunked multipart dengan `ETag` + `finalizeUpload` (`/rest/videos`), dan **PDF Document Carousel** (`/rest/documents`, `media.type: "document"`, `options.document_title`).
+- Hapus posting memakai `DELETE /rest/posts/{urn}`.
+
 ## Hapus posting
 
-Tool `delete_post` (dua langkah, masuk `audit_log`) memanggil `DELETE /v2/ugcPosts/{urn}`. Hanya id yang tersimpan di hasil draft yang dipakai, dan formatnya harus `urn:li:share:<angka>` atau `urn:li:ugcPost:<angka>`.
+Tool `delete_post` (dua langkah, masuk `audit_log`) memanggil `DELETE /rest/posts/{urn}`. Hanya id yang tersimpan di hasil draft yang dipakai, dan formatnya harus `urn:li:share:<angka>` atau `urn:li:ugcPost:<angka>`.

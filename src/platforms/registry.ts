@@ -1,9 +1,11 @@
 import type { FetchedMedia } from "../core/media-download.js";
 import type { Config } from "../config.js";
 import type { PlatformAdapter } from "./types.js";
+import { createBlueskyAdapter } from "./bluesky/index.js";
 import { createFacebookAdapter, facebookNotConfigured } from "./facebook/index.js";
 import { createInstagramAdapter, instagramNotConfigured } from "./instagram/index.js";
 import { createLinkedinAdapter, linkedinNotConfigured } from "./linkedin/index.js";
+import { createThreadsAdapter, threadsNotConfigured } from "./threads/index.js";
 import { createTiktokAdapter, tiktokNotConfigured } from "./tiktok/index.js";
 import { createYoutubeAdapter, youtubeNotConfigured } from "./youtube/index.js";
 
@@ -15,7 +17,7 @@ export const OAUTH_CALLBACK_PATH = (platform: string): string => `/oauth/${platf
 /** Builds the adapters from configuration. Platforms without credentials fall back to a clear "not configured" stub. */
 export function buildAdapters(
   config: Pick<Config, "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok" | "facebook"> &
-    Partial<Pick<Config, "mediaMaxBytes">>,
+    Partial<Pick<Config, "mediaMaxBytes" | "threads">>,
   deps: { download?: MediaDownloader } = {},
 ): AdapterMap {
   const redirect = (platform: string) => `${config.publicBaseUrl ?? ""}${OAUTH_CALLBACK_PATH(platform)}`;
@@ -43,6 +45,13 @@ export function buildAdapters(
     config.tiktok && ready
       ? createTiktokAdapter({ ...config.tiktok, redirectUri: redirect("tiktok"), maxVideoBytes, ...dl })
       : tiktokNotConfigured;
+  const threads =
+    config.threads && ready
+      ? createThreadsAdapter({ ...config.threads, redirectUri: redirect("threads") })
+      : threadsNotConfigured;
+  const bluesky = createBlueskyAdapter({ ...dl });
 
-  return Object.fromEntries([facebook, instagram, youtube, linkedin, tiktok].map((a) => [a.platform, a]));
+  return Object.fromEntries(
+    [facebook, instagram, youtube, linkedin, tiktok, threads, bluesky].map((a) => [a.platform, a]),
+  );
 }

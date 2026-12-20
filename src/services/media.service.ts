@@ -14,9 +14,14 @@ const TYPES: Record<string, { contentType: string; matches: (head: Buffer) => bo
   mov: { contentType: "video/quicktime", matches: (h) => h.subarray(4, 8).toString("latin1") === "ftyp" },
   jpg: { contentType: "image/jpeg", matches: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff },
   png: { contentType: "image/png", matches: (h) => h.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) },
+  webp: {
+    contentType: "image/webp",
+    matches: (h) => h.subarray(0, 4).toString("latin1") === "RIFF" && h.subarray(8, 12).toString("latin1") === "WEBP",
+  },
+  pdf: { contentType: "application/pdf", matches: (h) => h.subarray(0, 5).toString("latin1") === "%PDF-" },
 };
 const HEAD_BYTES = 12;
-export const MEDIA_FILE = /^([0-9a-f]{32})\.(mp4|mov|jpg|png)$/;
+export const MEDIA_FILE = /^([0-9a-f]{32})\.(mp4|mov|jpg|png|webp|pdf)$/;
 
 export interface MediaServiceDeps {
   uploads: UploadsRepo;

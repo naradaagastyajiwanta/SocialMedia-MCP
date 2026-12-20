@@ -14,7 +14,7 @@ const dir = (files: Record<string, string>) => {
 describe("migrate", () => {
   it("applies the real migrations once and is idempotent", () => {
     const db = new DatabaseSync(":memory:");
-    expect(migrate(db)).toEqual([1, 2, 3, 4, 5]);
+    expect(migrate(db)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(migrate(db)).toEqual([]);
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type='table'")
@@ -28,6 +28,7 @@ describe("migrate", () => {
         "oauth_states",
         "uploads",
         "confirmation_tokens",
+        "metric_snapshots",
         "schema_migrations",
       ]),
     );

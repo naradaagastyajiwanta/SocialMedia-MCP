@@ -74,4 +74,70 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
       ),
     ),
   );
+
+  server.registerTool(
+    "capture_post_snapshot",
+    {
+      description: "Capture and persist a metric snapshot for one post or every published post of a draft.",
+      inputSchema: z.object({
+        draft_id: z.string().optional(),
+        account_id: z.string().optional(),
+        post_id: z.string().optional(),
+      }),
+    },
+    guard(ctx.logger, async ({ draft_id, account_id, post_id }) =>
+      ok(
+        await ctx.analyticsService.captureSnapshot({
+          ...(draft_id && { draftId: draft_id }),
+          ...(account_id && { accountId: account_id }),
+          ...(post_id && { postId: post_id }),
+        }),
+      ),
+    ),
+  );
+
+  server.registerTool(
+    "get_cross_platform_summary",
+    {
+      description:
+        "Compare performance across platforms for a published draft (with engagement rate & snapshot deltas) or summarize recent posts across accounts.",
+      inputSchema: z.object({
+        draft_id: z.string().optional(),
+        account_ids: z.array(z.string()).optional(),
+        limit: z.number().int().min(1).max(50).default(10),
+      }),
+      annotations: readOnly,
+    },
+    guard(ctx.logger, async ({ draft_id, account_ids, limit }) =>
+      ok(
+        await ctx.analyticsService.crossPlatformSummary({
+          ...(draft_id && { draftId: draft_id }),
+          ...(account_ids && { accountIds: account_ids }),
+          limit,
+        }),
+      ),
+    ),
+  );
+
+  server.registerTool(
+    "get_best_times",
+    {
+      description: "Rank top posting day/hour windows for an account based on historical engagement.",
+      inputSchema: z.object({
+        account_id: account,
+        timezone: z.string().optional().describe("IANA timezone (defaults to account preset or UTC)"),
+        sample_posts: z.number().int().min(1).max(50).default(50),
+      }),
+      annotations: readOnly,
+    },
+    guard(ctx.logger, async ({ account_id, timezone, sample_posts }) =>
+      ok(
+        await ctx.analyticsService.bestTimes({
+          accountId: account_id,
+          ...(timezone && { timezone }),
+          samplePosts: sample_posts,
+        }),
+      ),
+    ),
+  );
 }

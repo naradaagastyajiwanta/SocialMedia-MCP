@@ -179,6 +179,14 @@ export function createTiktokApi(opts: TiktokApiOptions = {}) {
       ).data;
     },
 
+    async initPhotoPost(token: string, body: object) {
+      return parse(
+        schema.photoInitResponse,
+        await postJson("post/publish/content/init/", token, body),
+        "init photo post",
+      ).data;
+    },
+
     /** Sends one video chunk. Never retried; no Authorization header (the upload_url carries the upload token). */
     async uploadChunk(uploadUrl: string, chunk: Blob, rangeHeader: string, contentType: string): Promise<void> {
       await httpRequest(uploadUrl, {

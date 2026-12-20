@@ -3,7 +3,7 @@ import type { PostSummary } from "../../domain/types.js";
 import type { PlatformReader } from "../types.js";
 import type { TiktokApi } from "./api.js";
 
-const USER_FIELDS = "open_id,username,display_name,follower_count,following_count,video_count";
+const USER_FIELDS = "open_id,username,display_name,follower_count,following_count,video_count,likes_count";
 const VIDEO_FIELDS = "id,title,video_description,create_time,share_url,like_count,comment_count";
 const INSIGHT_FIELDS = "id,view_count,like_count,comment_count,share_count";
 const PAGE_MAX = 20;
@@ -19,6 +19,7 @@ export function createTiktokReader(api: TiktokApi): PlatformReader {
         ...(u.follower_count !== undefined && { followers: u.follower_count }),
         ...(u.following_count !== undefined && { following: u.following_count }),
         ...(u.video_count !== undefined && { mediaCount: u.video_count }),
+        ...(u.likes_count !== undefined && { totalLikes: u.likes_count }),
       };
     },
 

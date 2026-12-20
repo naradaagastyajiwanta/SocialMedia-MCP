@@ -12,7 +12,7 @@
 ![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6b4fbb?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-**Self-hosted MCP server for managing Instagram, Facebook Pages, YouTube, LinkedIn & TikTok directly from Claude, Cursor, or any Streamable HTTP MCP client.**
+**Self-hosted MCP server for managing Instagram, Facebook Pages, YouTube, LinkedIn, TikTok, Threads & Bluesky directly from Claude, Cursor, or any Streamable HTTP MCP client.**
 
 [Quick Start](#-quick-start) · [Live Demo](#-30-second-preview) · [Platforms](#-platform-support) · [Tools](#-tools-reference) · [Security](#-security-at-a-glance) · [Architecture](#-architecture--development) · [FAQ](#-troubleshooting--faq)
 
@@ -471,10 +471,13 @@ npm run format       # apply Prettier
 - [x] Instagram, Facebook Pages, YouTube, LinkedIn, and TikTok adapters
 - [x] Temporary public media hosting (`request_upload`) & two-step `delete_post` / `disconnect_account`
 - [x] Open-source onboarding: interactive `npm run setup`, Docker Compose, configurable legal pages
-- [ ] Scheduled publishing (`S1` — `schedule_post`, `list_scheduled`, `cancel_scheduled`, background worker)
-- [ ] Threads & X adapters
-- [x] Two-step comments & replies (`create_comment`, `reply_comment`) for Instagram, Facebook Pages, and YouTube
-- [ ] Token health summary & weekly digest (`P1`)
+- [x] Scheduled publishing (`S1` — `schedule_post`, `list_scheduled`, `cancel_scheduled`, background worker & `src/worker.ts`)
+- [x] Draft lifecycle (`get_draft`, `update_draft`, `cancel_draft`, `delete_draft`, `duplicate_draft`) & per-platform `overrides`
+- [x] Server-enforced one-time `confirmationToken`, async publish (`get_publish_status`), browser upload UI (`GET /upload/:token`), OAuth 2.1 PKCE (YouTube), and `TOKEN_ENC_KEY_PREV` rotation
+- [x] LinkedIn Versioned REST API (multi-image, chunked video, PDF document carousel, article cards) & TikTok Photo Posts
+- [x] Threads & Bluesky (AT Protocol) adapters (X pending API pricing decision)
+- [x] Two-step comments, replies & moderation (`create_comment`, `reply_comment`, `moderate_comment`, `list_unanswered_comments`)
+- [x] Token health summary, account presets, audit log tool, cross-platform analytics (`capture_post_snapshot`, `get_cross_platform_summary`, `get_best_times`), MCP Resources, Prompts & `structuredContent`
 
 ---
 

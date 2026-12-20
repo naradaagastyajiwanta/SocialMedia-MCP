@@ -4,7 +4,7 @@ import type { AppContext } from "../../context.js";
 import { DRAFT_STATUSES, type PlatformOverride } from "../../domain/types.js";
 import { guard, ok } from "../result.js";
 
-const mediaSchema = z.array(z.object({ url: z.url(), type: z.enum(["image", "video"]) }));
+const mediaSchema = z.array(z.object({ url: z.url(), type: z.enum(["image", "video", "document"]) }));
 const overrideSchema = z.record(
   z.string(),
   z.object({

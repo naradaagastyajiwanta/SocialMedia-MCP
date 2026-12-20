@@ -32,6 +32,8 @@ const schema = z.object({
   TIKTOK_CLIENT_SECRET: z.string().min(1).optional(),
   FACEBOOK_APP_ID: z.string().min(1).optional(),
   FACEBOOK_APP_SECRET: z.string().min(1).optional(),
+  THREADS_APP_ID: z.string().min(1).optional(),
+  THREADS_APP_SECRET: z.string().min(1).optional(),
 });
 
 export interface Config {
@@ -55,6 +57,7 @@ export interface Config {
   linkedin?: { clientId: string; clientSecret: string };
   tiktok?: { clientKey: string; clientSecret: string };
   facebook?: { appId: string; appSecret: string };
+  threads?: { appId: string; appSecret: string };
 }
 
 /** Parse a `.env` file body. Real environment variables take precedence over it. */
@@ -112,7 +115,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     "FACEBOOK_APP_ID",
     "FACEBOOK_APP_SECRET",
   );
-  if ((instagram || youtube || linkedin || tiktok || facebook) && !v.PUBLIC_BASE_URL) {
+  const threads = credentials(
+    "Threads",
+    v.THREADS_APP_ID,
+    v.THREADS_APP_SECRET,
+    "THREADS_APP_ID",
+    "THREADS_APP_SECRET",
+  );
+  if ((instagram || youtube || linkedin || tiktok || facebook || threads) && !v.PUBLIC_BASE_URL) {
     throw new Error(
       "Invalid configuration: PUBLIC_BASE_URL is required when a platform is configured (OAuth redirect URIs)",
     );
@@ -137,6 +147,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ...(linkedin && { linkedin: { clientId: linkedin.id, clientSecret: linkedin.secret } }),
     ...(tiktok && { tiktok: { clientKey: tiktok.id, clientSecret: tiktok.secret } }),
     ...(facebook && { facebook: { appId: facebook.id, appSecret: facebook.secret } }),
+    ...(threads && { threads: { appId: threads.id, appSecret: threads.secret } }),
   };
 }
 

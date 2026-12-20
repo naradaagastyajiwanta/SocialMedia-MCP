@@ -2,8 +2,12 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { toAppError } from "../core/errors.js";
 import type { Logger } from "../core/logger.js";
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 export const ok = (value: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
+  ...(isPlainObject(value) && { structuredContent: value }),
 });
 
 /** Wraps external user-generated social content with a clear prompt-injection boundary note. */

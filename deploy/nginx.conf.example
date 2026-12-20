@@ -44,7 +44,7 @@ server {
     }
 
     # Temporary public media. Unguessable names; platforms (Instagram) download from here, with Range requests.
-    location ~ "^/media/[0-9a-f]{32}\.(mp4|mov|jpg|png)$" {
+    location ~ "^/media/[0-9a-f]{32}\.(mp4|mov|jpg|png|webp|pdf)$" {
         proxy_pass http://127.0.0.1:8794;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

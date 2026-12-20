@@ -1,4 +1,5 @@
 import type { Config } from "./config.js";
+import type { ConnectedAccount } from "./domain/types.js";
 import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
 import { downloadMedia } from "./core/media-download.js";
@@ -6,6 +7,7 @@ import { createWebhookNotifier } from "./core/webhook.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
 import { createMediaService } from "./services/media.service.js";
 import { createAccountService } from "./services/account.service.js";
+import { createAnalyticsService } from "./services/analytics.service.js";
 import { createCommentService } from "./services/comment.service.js";
 import { createDeleteService } from "./services/delete.service.js";
 import { createDraftService } from "./services/draft.service.js";
@@ -22,6 +24,7 @@ import { createConfirmationsRepo } from "./store/confirmations.repo.js";
 import { openDb } from "./store/db.js";
 import { createDraftsRepo } from "./store/drafts.repo.js";
 import { createOAuthStatesRepo } from "./store/oauth-states.repo.js";
+import { createSnapshotsRepo } from "./store/snapshots.repo.js";
 import { createUploadsRepo } from "./store/uploads.repo.js";
 
 /** The single place where dependencies are wired together. Tests build their own with fakes. */
@@ -41,6 +44,7 @@ export function createContext(
         | "contactEmail"
         | "webhookUrl"
         | "schedulerIntervalSeconds"
+        | "threads"
       >
     >,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
@@ -53,6 +57,7 @@ export function createContext(
   const audit = createAuditRepo(db);
   const confirmations = createConfirmationsRepo(db);
   const states = createOAuthStatesRepo(db);
+  const snapshots = createSnapshotsRepo(db);
   const uploads = createUploadsRepo(db);
   const mediaService = createMediaService({
     uploads,
@@ -71,6 +76,15 @@ export function createContext(
   const tokens = createTokenService({ accounts, adapters, audit, logger });
   const webhook = createWebhookNotifier(config.webhookUrl, logger);
   const publishService = createPublishService({ accounts, drafts, audit, adapters, logger, tokens, confirmations });
+  const bsky = adapters["bluesky"];
+  const blueskyLogin =
+    bsky && "login" in bsky && typeof bsky.login === "function"
+      ? (bsky.login as (input: {
+          identifier: string;
+          appPassword: string;
+          serviceUrl?: string;
+        }) => Promise<ConnectedAccount>)
+      : undefined;
   return {
     logger,
     branding: {
@@ -82,6 +96,7 @@ export function createContext(
     drafts,
     audit,
     confirmations,
+    snapshots,
     tokens,
     mediaService,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
@@ -97,8 +112,15 @@ export function createContext(
       webhook,
     }),
     healthService: createHealthService({ accounts, adapters, tokens }),
+    analyticsService: createAnalyticsService({ accounts, drafts, snapshots, adapters, tokens }),
     updatePostService: createUpdatePostService({ accounts, drafts, audit, adapters, tokens, confirmations }),
-    accountService: createAccountService({ accounts, drafts, audit, confirmations }),
+    accountService: createAccountService({
+      accounts,
+      drafts,
+      audit,
+      confirmations,
+      ...(blueskyLogin && { blueskyLogin }),
+    }),
     commentService: createCommentService({ accounts, adapters, audit, tokens, confirmations }),
     deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens, confirmations }),
     readService: createReadService({ accounts, adapters, tokens }),

@@ -19,7 +19,12 @@ async function connect(adapter = fakeAdapter("instagram")) {
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: args });
     const text = (r.content as { text: string }[])[0]?.text ?? "";
-    return { isError: Boolean(r.isError), text, json: () => JSON.parse(text) as Record<string, unknown> };
+    return {
+      isError: Boolean(r.isError),
+      text,
+      structuredContent: r.structuredContent,
+      json: () => JSON.parse(text) as Record<string, unknown>,
+    };
   };
   return { call, accountId, adapter, client };
 }
@@ -31,7 +36,9 @@ describe("MCP tools", () => {
     expect(names).toEqual([
       "cancel_draft",
       "cancel_scheduled",
+      "capture_post_snapshot",
       "connect_account",
+      "connect_bluesky",
       "create_comment",
       "create_draft",
       "delete_draft",
@@ -39,6 +46,8 @@ describe("MCP tools", () => {
       "disconnect_account",
       "duplicate_draft",
       "get_account_insights",
+      "get_best_times",
+      "get_cross_platform_summary",
       "get_draft",
       "get_post_insights",
       "get_profile_stats",
@@ -50,6 +59,7 @@ describe("MCP tools", () => {
       "list_drafts",
       "list_posts",
       "list_scheduled",
+      "list_unanswered_comments",
       "moderate_comment",
       "publish_draft",
       "reply_comment",
@@ -59,6 +69,31 @@ describe("MCP tools", () => {
       "update_draft",
       "update_post",
     ]);
+  });
+
+  it("exposes MCP resources, prompts, and structuredContent on object responses only", async () => {
+    const { call, client, accountId } = await connect();
+
+    // Array responses omit structuredContent; object responses include it.
+    const accountsRes = await call("list_accounts");
+    expect(accountsRes.structuredContent).toBeUndefined();
+    const created = await call("create_draft", { account_ids: [accountId], caption: "hi" });
+    expect(created.structuredContent).toMatchObject({ caption: "hi", status: "draft" });
+    const draftId = String(created.json()["id"]);
+
+    const resources = (await client.listResources()).resources.map((r) => r.uri);
+    expect(resources).toEqual(
+      expect.arrayContaining(["social://accounts", "social://platform-rules", "social://audit/recent"]),
+    );
+    const rules = await client.readResource({ uri: "social://platform-rules" });
+    expect((rules.contents[0] as { text: string }).text).toContain("bluesky");
+    const draftRes = await client.readResource({ uri: `social://drafts/${draftId}` });
+    expect((draftRes.contents[0] as { text: string }).text).toContain(draftId);
+
+    const prompts = (await client.listPrompts()).prompts.map((p) => p.name);
+    expect(prompts).toEqual(expect.arrayContaining(["crosspost-video", "weekly-analytics-digest", "triage-comments"]));
+    const p = await client.getPrompt({ name: "crosspost-video", arguments: { topic: "demo" } });
+    expect(p.messages[0]?.content).toMatchObject({ type: "text" });
   });
 
   it("never returns a token", async () => {

@@ -166,3 +166,22 @@ describe("loadConfig: Facebook", () => {
     expect(() => loadConfig({ ...valid, FACEBOOK_APP_ID: "fb", FACEBOOK_APP_SECRET: "fs" })).toThrow(/PUBLIC_BASE_URL/);
   });
 });
+
+describe("loadConfig: Threads", () => {
+  const base = { ...valid, PUBLIC_BASE_URL: "https://social.example.com" };
+
+  it("is optional", () => {
+    expect(loadConfig(valid).threads).toBeUndefined();
+  });
+
+  it("reads Threads credentials", () => {
+    expect(loadConfig({ ...base, THREADS_APP_ID: "th", THREADS_APP_SECRET: "ts" })).toMatchObject({
+      threads: { appId: "th", appSecret: "ts" },
+    });
+  });
+
+  it("needs appId and appSecret together and PUBLIC_BASE_URL", () => {
+    expect(() => loadConfig({ ...base, THREADS_APP_ID: "th" })).toThrow(/THREADS_APP_ID and THREADS_APP_SECRET/);
+    expect(() => loadConfig({ ...valid, THREADS_APP_ID: "th", THREADS_APP_SECRET: "ts" })).toThrow(/PUBLIC_BASE_URL/);
+  });
+});

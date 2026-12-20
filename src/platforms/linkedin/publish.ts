@@ -5,12 +5,11 @@ import type { LinkedinApi } from "./api.js";
 import { linkedinVisibility } from "./validate.js";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-/** LinkedIn accepts single-request uploads below 200 MB; larger files need multipart (not implemented). */
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 100 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 
 export interface PublishTuning {
   sleep: (ms: number) => Promise<void>;
-  /** How often the uploaded video is checked, and how many times, before giving up (nothing is published). */
   pollIntervalMs: number;
   pollMaxAttempts: number;
 }
@@ -33,17 +32,39 @@ async function uploadImage(
   const file = await download(url, { maxBytes: MAX_IMAGE_BYTES });
   if (!file.contentType.startsWith("image/"))
     throw new AppError("INVALID_INPUT", `The URL did not return an image (content type ${file.contentType})`);
-  const { asset, uploadUrl } = await api.registerUpload(token, owner, "image");
-  await api.uploadBinary(token, uploadUrl, file.blob);
-  return asset;
+  const { image, uploadUrl } = await api.initializeImageUpload(token, owner);
+  await api.uploadBinary(token, uploadUrl, file.blob, { contentType: file.contentType });
+  return image;
 }
 
-async function waitUntilAvailable(api: LinkedinApi, token: string, asset: string, t: PublishTuning): Promise<void> {
+async function uploadDocument(
+  api: LinkedinApi,
+  token: string,
+  owner: string,
+  url: string,
+  download: Download,
+): Promise<string> {
+  const file = await download(url, { maxBytes: MAX_DOCUMENT_BYTES });
+  if (file.contentType !== "application/pdf" && file.contentType !== "application/octet-stream") {
+    throw new AppError("INVALID_INPUT", `The URL did not return a PDF document (content type ${file.contentType})`);
+  }
+  const { document, uploadUrl } = await api.initializeDocumentUpload(token, owner);
+  await api.uploadBinary(token, uploadUrl, file.blob, { contentType: "application/pdf" });
+  return document;
+}
+
+async function waitUntilVideoAvailable(
+  api: LinkedinApi,
+  token: string,
+  videoUrn: string,
+  t: PublishTuning,
+): Promise<void> {
   for (let attempt = 1; attempt <= t.pollMaxAttempts; attempt++) {
-    const statuses = await api.assetStatuses(token, asset);
-    const failed = statuses.find((s) => s === "CLIENT_ERROR" || s === "SERVER_ERROR" || s === "INCOMPLETE");
-    if (failed) throw new AppError("PLATFORM_REJECTED", `LinkedIn could not process the video (${failed})`);
-    if (statuses.length > 0 && statuses.every((s) => s === "AVAILABLE")) return;
+    const status = await api.videoStatus(token, videoUrn);
+    if (status === "AVAILABLE") return;
+    if (status === "PROCESSING_FAILED") {
+      throw new AppError("PLATFORM_REJECTED", "LinkedIn could not process the video (PROCESSING_FAILED)");
+    }
     if (attempt < t.pollMaxAttempts) await t.sleep(t.pollIntervalMs);
   }
   throw new AppError(
@@ -61,17 +82,71 @@ async function uploadVideo(
   t: PublishTuning,
 ): Promise<string> {
   const file = await download(url, { maxBytes: MAX_VIDEO_BYTES });
-  if (!file.contentType.startsWith("video/"))
+  if (!file.contentType.startsWith("video/") && file.contentType !== "application/octet-stream")
     throw new AppError("INVALID_INPUT", `The URL did not return a video (content type ${file.contentType})`);
-  const { asset, uploadUrl, uploadHeaders } = await api.registerUpload(token, owner, "video");
-  await api.uploadBinary(token, uploadUrl, file.blob, { headers: uploadHeaders, timeoutMs: 600_000 });
-  await waitUntilAvailable(api, token, asset, t);
-  return asset;
+  const init = await api.initializeVideoUpload(token, owner, file.size);
+  const etags: string[] = [];
+  for (const instruction of init.uploadInstructions) {
+    const chunk = file.blob.slice(instruction.firstByte, instruction.lastByte + 1);
+    const etag = await api.uploadBinary(token, instruction.uploadUrl, chunk, {
+      contentType: "application/octet-stream",
+      timeoutMs: 600_000,
+    });
+    etags.push(etag ?? "");
+  }
+  await api.finalizeVideoUpload(token, init.video, init.uploadToken ?? "", etags);
+  await waitUntilVideoAvailable(api, token, init.video, t);
+  return init.video;
+}
+
+function buildContent(draft: Draft, uploadedUrns: string[]): Record<string, unknown> | undefined {
+  const altText = typeof draft.options["alt_text"] === "string" ? draft.options["alt_text"] : undefined;
+  const altTexts = Array.isArray(draft.options["alt_texts"]) ? draft.options["alt_texts"] : undefined;
+
+  if (draft.media.some((m) => m.type === "video") && uploadedUrns[0]) {
+    return { media: { id: uploadedUrns[0], ...(altText && { altText }) } };
+  }
+  if (draft.media.some((m) => m.type === "document") && uploadedUrns[0]) {
+    const docTitle =
+      typeof draft.options["document_title"] === "string" && draft.options["document_title"].trim()
+        ? draft.options["document_title"].trim()
+        : "Document";
+    return { media: { id: uploadedUrns[0], title: docTitle } };
+  }
+  if (uploadedUrns.length === 1) {
+    return { media: { id: uploadedUrns[0], ...(altText && { altText }) } };
+  }
+  if (uploadedUrns.length > 1) {
+    return {
+      multiImage: {
+        images: uploadedUrns.map((id, i) => {
+          const itemAlt = typeof altTexts?.[i] === "string" ? altTexts[i] : undefined;
+          return { id, ...(itemAlt && { altText: itemAlt }) };
+        }),
+      },
+    };
+  }
+  if (typeof draft.options["article_url"] === "string") {
+    const articleTitle =
+      typeof draft.options["article_title"] === "string"
+        ? draft.options["article_title"]
+        : draft.options["article_url"];
+    const articleDescription =
+      typeof draft.options["article_description"] === "string" ? draft.options["article_description"] : undefined;
+    return {
+      article: {
+        source: draft.options["article_url"],
+        title: articleTitle,
+        ...(articleDescription && { description: articleDescription }),
+      },
+    };
+  }
+  return undefined;
 }
 
 /**
- * Upload the media (nothing is public yet; a video is also waited on until LinkedIn has processed it), then create the post once. `createPost` is never retried:
- * if its outcome is unknown the error says so instead of risking a duplicate post.
+ * Publishes via LinkedIn's versioned REST API (/rest/posts).
+ * Upload completes before createPost; createPost is never retried to prevent duplicate posts.
  */
 export async function publishToLinkedin(
   api: LinkedinApi,
@@ -84,26 +159,26 @@ export async function publishToLinkedin(
   if (!account.externalId) throw new AppError("INVALID_INPUT", "LinkedIn account has no member id; reconnect it");
   const author = `urn:li:person:${account.externalId}`;
 
-  const assets: string[] = [];
-  for (const item of draft.media)
-    assets.push(
-      item.type === "video"
-        ? await uploadVideo(api, token, author, item.url, download, tuning)
-        : await uploadImage(api, token, author, item.url, download),
-    );
-  const category = draft.media.some((m) => m.type === "video") ? "VIDEO" : assets.length > 0 ? "IMAGE" : "NONE";
+  const urns: string[] = [];
+  for (const item of draft.media) {
+    if (item.type === "video") urns.push(await uploadVideo(api, token, author, item.url, download, tuning));
+    else if (item.type === "document") urns.push(await uploadDocument(api, token, author, item.url, download));
+    else urns.push(await uploadImage(api, token, author, item.url, download));
+  }
 
+  const content = buildContent(draft, urns);
   const post = {
     author,
-    lifecycleState: "PUBLISHED",
-    specificContent: {
-      "com.linkedin.ugc.ShareContent": {
-        shareCommentary: { text: draft.caption },
-        shareMediaCategory: category,
-        ...(assets.length > 0 && { media: assets.map((media) => ({ status: "READY", media })) }),
-      },
+    commentary: draft.caption,
+    visibility: linkedinVisibility(draft).toUpperCase(),
+    distribution: {
+      feedDistribution: "MAIN_FEED",
+      targetEntities: [],
+      thirdPartyDistributionChannels: [],
     },
-    visibility: { "com.linkedin.ugc.MemberNetworkVisibility": linkedinVisibility(draft).toUpperCase() },
+    lifecycleState: "PUBLISHED",
+    isReshareDisabledByAuthor: false,
+    ...(content && { content }),
   };
 
   try {

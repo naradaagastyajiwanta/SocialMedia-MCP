@@ -1,5 +1,7 @@
+import { isIP } from "node:net";
 import { AppError } from "../core/errors.js";
-import type { Account, AccountPreset } from "../domain/types.js";
+import { isPublicIp } from "../core/media-download.js";
+import type { Account, AccountPreset, ConnectedAccount } from "../domain/types.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
 import type { ConfirmationsRepo } from "../store/confirmations.repo.js";
@@ -21,12 +23,13 @@ export interface AccountServiceDeps {
   drafts: DraftsRepo;
   audit: AuditRepo;
   confirmations: ConfirmationsRepo;
+  blueskyLogin?: (input: { identifier: string; appPassword: string; serviceUrl?: string }) => Promise<ConnectedAccount>;
 }
 
 const CONFIRM_ACTION = "disconnect_account";
 
 /** Disconnecting removes the account and its tokens from this server. It does not revoke the app on the platform's side. */
-export function createAccountService({ accounts, drafts, audit, confirmations }: AccountServiceDeps) {
+export function createAccountService({ accounts, drafts, audit, confirmations, blueskyLogin }: AccountServiceDeps) {
   function load(accountId: string) {
     const account = accounts.get(accountId);
     if (!account) throw new AppError("NOT_FOUND", `Account ${accountId} not found`);
@@ -79,6 +82,46 @@ export function createAccountService({ accounts, drafts, audit, confirmations }:
       const updated = accounts.updatePreset(accountId, preset);
       audit.record("set_account_preset", { id: accountId, platform: existing.platform, keys: Object.keys(preset) });
       return updated;
+    },
+
+    /** Connects a Bluesky account via app password. The password is never stored or logged. */
+    async connectBluesky(input: { identifier: string; appPassword: string; serviceUrl?: string }): Promise<Account> {
+      if (input.serviceUrl) {
+        let parsed: URL;
+        try {
+          parsed = new URL(input.serviceUrl);
+        } catch {
+          throw new AppError("INVALID_INPUT", "Invalid Bluesky service_url");
+        }
+        if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+          throw new AppError("INVALID_INPUT", "Bluesky service_url must be a public https:// URL without credentials");
+        }
+        const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+        if (
+          (isIP(host) && !isPublicIp(host)) ||
+          host === "localhost" ||
+          host.endsWith(".local") ||
+          host.endsWith(".internal")
+        ) {
+          throw new AppError("INVALID_INPUT", "Bluesky service_url must point to a public address");
+        }
+      }
+      if (!blueskyLogin) {
+        throw new AppError("NOT_IMPLEMENTED", "Bluesky login is not available in this context");
+      }
+      const connected = await blueskyLogin(input);
+      const id = accounts.save({
+        platform: "bluesky",
+        handle: connected.handle,
+        externalId: connected.externalId,
+        accessToken: connected.accessToken,
+        ...(connected.refreshToken && { refreshToken: connected.refreshToken }),
+        ...(connected.expiresAt !== null && { expiresAt: connected.expiresAt }),
+        ...(connected.refreshExpiresAt !== undefined && { refreshExpiresAt: connected.refreshExpiresAt }),
+        meta: connected.meta,
+      });
+      audit.record("connect_account", { id, platform: "bluesky", handle: connected.handle });
+      return accounts.get(id) as Account;
     },
   };
 }

@@ -43,6 +43,13 @@ const PLATFORMS = [
     secretKey: "TIKTOK_CLIENT_SECRET",
     hint: "developers.tiktok.com > Login Kit & Content Posting API",
   },
+  {
+    key: "threads",
+    label: "Threads",
+    idKey: "THREADS_APP_ID",
+    secretKey: "THREADS_APP_SECRET",
+    hint: "Meta for Developers > Threads API",
+  },
 ];
 
 function parseArgs(argv) {
@@ -101,6 +108,8 @@ function renderEnv(v) {
     `LINKEDIN_CLIENT_SECRET=${v.LINKEDIN_CLIENT_SECRET ?? ""}`,
     `TIKTOK_CLIENT_KEY=${v.TIKTOK_CLIENT_KEY ?? ""}`,
     `TIKTOK_CLIENT_SECRET=${v.TIKTOK_CLIENT_SECRET ?? ""}`,
+    `THREADS_APP_ID=${v.THREADS_APP_ID ?? ""}`,
+    `THREADS_APP_SECRET=${v.THREADS_APP_SECRET ?? ""}`,
     "",
     "# Temporary public media for uploads (request_upload tool)",
     opt("SOCIAL_MCP_MEDIA_DIR", "data/media"),

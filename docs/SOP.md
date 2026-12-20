@@ -281,12 +281,13 @@ Setiap tugas punya kriteria penerimaan (KP). Urutan = prioritas.
 - **Facebook Page:** kode selesai dan teruji terhadap fixture (OAuth Facebook Login dengan Page Access Token tanpa kedaluwarsa terjadwal, baca profil/post/insights/komentar, publish teks/tautan/foto tunggal/multi-foto/video feed/Reels, dan hapus post). Uji nyata menunggu konfigurasi Facebook Login pada Meta App (`docs/platforms/facebook.md`).
 - **Threads:** memakai ulang app Meta dan service OAuth yang sama (belum dikerjakan).
 
-**T1 — TikTok dan X:**
+- **T1 — TikTok, Threads, Bluesky & X:**
+  - **TikTok:** OAuth rotasi refresh token (`refreshExpiresAt`), baca profil (`totalLikes`)/video/statistik, upload video `FILE_UPLOAD` (`direct` & `inbox`) dan Photo Carousel (`PULL_FROM_URL`, JPEG/WEBP).
+  - **Threads:** adapter lengkap di `src/platforms/threads/` (OAuth `th_exchange_token`/`th_refresh_token`, text/image/video/carousel, replies, moderation, insights, delete).
+  - **Bluesky:** adapter AT Protocol di `src/platforms/bluesky/` (`connect_bluesky` app password, facets UTF-8, text/images/link, thread replies, delete).
+  - **X:** setelah keputusan biaya API X.
 
-- **TikTok:** kode selesai dan teruji terhadap fixture (OAuth dengan rotasi refresh token, baca profil/video/statistik, upload video `FILE_UPLOAD` mode `direct` & `inbox`). Uji nyata menunggu pembuatan & audit app TikTok (`docs/platforms/tiktok.md`).
-- **X:** setelah keputusan biaya API X.
-
-**P1 — Penyempurnaan:** `get_best_times`, ringkasan mingguan, balasan komentar dengan konfirmasi, dasbor kesehatan token.
+**P1 — Penyempurnaan (selesai):** `get_best_times`, `capture_post_snapshot`, `get_cross_platform_summary`, `list_unanswered_comments`, `get_token_health`, `list_audit_log`, `set_account_preset`, scheduler (`S1`) + media retention extension, confirmation token server-side, async publish jobs, web upload UI (`GET /upload/:token`), serta MCP Resources/Prompts/`structuredContent`.
 
 ## 14. Keputusan arsitektur (ADR)
 

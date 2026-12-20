@@ -90,6 +90,13 @@ export const publishInitResponse = z.object({
   error: apiErrorEnvelope.shape.error.optional(),
 });
 
+export const photoInitResponse = z.object({
+  data: z.object({
+    publish_id: z.string(),
+  }),
+  error: apiErrorEnvelope.shape.error.optional(),
+});
+
 export const publishStatusResponse = z.object({
   data: z.object({
     status: z.enum(["PROCESSING_UPLOAD", "PROCESSING_DOWNLOAD", "SEND_TO_USER_INBOX", "PUBLISH_COMPLETE", "FAILED"]),

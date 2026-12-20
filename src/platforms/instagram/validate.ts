@@ -67,6 +67,9 @@ export function validateInstagram(content: DraftContent): string[] {
     problems.push("options.audio_name must be a string");
   }
 
+  if (media.some((m) => m.type === "document")) {
+    problems.push("Instagram does not support document/PDF media (use images or videos)");
+  }
   media.forEach((m, i) => {
     if (!m.url.startsWith("https://")) problems.push(`media ${i + 1}: Instagram can only fetch public https URLs`);
   });

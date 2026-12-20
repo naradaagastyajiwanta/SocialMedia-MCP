@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { AppContext } from "../../context.js";
-import { guard, ok } from "../result.js";
+import { guard, ok, okUntrusted } from "../result.js";
 
 const account = z.string().describe("Account id from list_accounts");
 const commentText = z.string().min(1).max(10000).describe("Comment text to post");
@@ -90,6 +90,30 @@ export function registerCommentTools(server: McpServer, ctx: AppContext): void {
               confirmationToken: confirmation_token ?? "",
             })
           : ctx.commentService.previewModerate({ accountId: account_id, commentId: comment_id, action }),
+      ),
+    ),
+  );
+
+  server.registerTool(
+    "list_unanswered_comments",
+    {
+      description:
+        "Scan recent posts across connected accounts that support comment reading (IG, FB, YT, Threads, Bluesky) and return comments without an owner reply.",
+      inputSchema: z.object({
+        account_ids: z.array(z.string()).optional(),
+        posts_per_account: z.number().int().min(1).max(20).default(5),
+        comments_per_post: z.number().int().min(1).max(50).default(20),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    guard(ctx.logger, async ({ account_ids, posts_per_account, comments_per_post }) =>
+      okUntrusted(
+        await ctx.analyticsService.unansweredComments({
+          ...(account_ids && { accountIds: account_ids }),
+          postsPerAccount: posts_per_account,
+          commentsPerPost: comments_per_post,
+        }),
+        "list_unanswered_comments",
       ),
     ),
   );

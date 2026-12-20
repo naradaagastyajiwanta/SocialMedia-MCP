@@ -43,6 +43,7 @@ export function createTiktokAuth(api: TiktokApi, cfg: TiktokAuthConfig): Platfor
         accessToken: t.access_token,
         refreshToken: t.refresh_token,
         expiresAt: nowSeconds() + t.expires_in,
+        refreshExpiresAt: t.refresh_expires_in ? nowSeconds() + t.refresh_expires_in : null,
         meta: {
           openId: user.open_id,
           username: user.username ?? null,
@@ -58,6 +59,7 @@ export function createTiktokAuth(api: TiktokApi, cfg: TiktokAuthConfig): Platfor
         accessToken: t.access_token,
         expiresAt: nowSeconds() + t.expires_in,
         ...(t.refresh_token && { refreshToken: t.refresh_token }),
+        ...(t.refresh_expires_in && { refreshExpiresAt: nowSeconds() + t.refresh_expires_in }),
       };
     },
   };

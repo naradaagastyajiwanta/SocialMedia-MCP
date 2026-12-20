@@ -84,6 +84,19 @@ describe("mediaService.receive", () => {
     await svc.receive(tokenOf(svc.requestUpload("a.png").uploadUrl), send(PNG));
   });
 
+  it("accepts webp and pdf when their magic bytes match", async () => {
+    const { svc } = setup();
+    const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0, 0, 0, 0]), Buffer.from("WEBP"), Buffer.alloc(64)]);
+    const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(64)]);
+    await svc.receive(tokenOf(svc.requestUpload("slide.webp").uploadUrl), send(WEBP));
+    await svc.receive(tokenOf(svc.requestUpload("deck.pdf").uploadUrl), send(PDF));
+    await expect(
+      svc.receive(tokenOf(svc.requestUpload("fake.pdf").uploadUrl), send(Buffer.from("NOTAPDF123456"))),
+    ).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+  });
+
   it("works exactly once per link", async () => {
     const { svc } = setup();
     const token = tokenOf(svc.requestUpload("v.mp4").uploadUrl);

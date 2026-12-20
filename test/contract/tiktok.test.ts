@@ -124,8 +124,12 @@ describe("tiktok validation", () => {
 
   it("needs exactly one video with an https URL", () => {
     expect(validateTiktok(draft({ media: [] }))).toContainEqual(expect.stringContaining("exactly one video"));
-    expect(validateTiktok(draft({ media: [{ url: "https://x/a.jpg", type: "image" }] }))).toContainEqual(
+    expect(validateTiktok(draft({ media: [{ url: "https://x/a.jpg", type: "image" }] }))).toEqual([]);
+    expect(validateTiktok(draft({ media: [vid, { url: "https://x/a.jpg", type: "image" }] }))).toContainEqual(
       expect.stringContaining("exactly one video"),
+    );
+    expect(validateTiktok(draft({ media: [{ url: "https://x/a.pdf", type: "document" }] }))).toContainEqual(
+      expect.stringContaining("document"),
     );
     expect(validateTiktok(draft({ media: [vid, vid] }))).toContainEqual(expect.stringContaining("exactly one video"));
     expect(validateTiktok(draft({ media: [{ url: "http://x/v.mp4", type: "video" }] }))).toContainEqual(
@@ -333,6 +337,7 @@ describe("tiktok read & remove", () => {
       followers: 1200,
       following: 45,
       mediaCount: 18,
+      totalLikes: 9400,
     });
   });
 
@@ -380,5 +385,50 @@ describe("tiktok read & remove", () => {
     const { adapter, read } = setup({});
     await expect(read.listComments(ctx, "v1", { limit: 10 })).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
     expect(adapter.remove).toBeUndefined();
+  });
+
+  it("supports photo carousel publishing, rejects PNG photo URLs, and tracks refreshExpiresAt/totalLikes", async () => {
+    const { validateTiktok } = await import("../../src/platforms/tiktok/validate.js");
+    expect(
+      validateTiktok(draft({ media: [{ url: "https://cdn.example.com/1.png", type: "image" }] })).join(" "),
+    ).toMatch(/PNG/);
+    expect(
+      validateTiktok(
+        draft({ media: [{ url: "https://cdn.example.com/1.jpg", type: "image" }], options: { photo_cover_index: 0 } }),
+      ),
+    ).toEqual([]);
+
+    const { f, adapter, auth, read } = setup({
+      "POST /v2/oauth/token/": {
+        body: { access_token: "A", expires_in: 86400, open_id: "u1", refresh_token: "R", refresh_expires_in: 31536000 },
+      },
+      "GET /v2/user/info/": {
+        body: {
+          data: { user: { open_id: "u1", username: "tok", likes_count: 999, follower_count: 10 } },
+          error: { code: "ok" },
+        },
+      },
+      "POST /v2/post/publish/creator_info/query/": { body: fixture("tiktok", "creator-info") },
+      "POST /v2/post/publish/content/init/": { body: { data: { publish_id: "pub-photo-1" }, error: { code: "ok" } } },
+      "POST /v2/post/publish/status/fetch/": { body: fixture("tiktok", "publish-status-complete") },
+    });
+    const connected = await auth.completeAuthorization("CODE");
+    expect(connected.refreshExpiresAt).toBeGreaterThan(Date.now() / 1000 + 30_000_000);
+    expect(await read.getProfile(ctx)).toMatchObject({ totalLikes: 999 });
+
+    const res = await adapter.publish({
+      account,
+      accessToken: "TOK",
+      draft: draft({
+        media: [{ url: "https://cdn.example.com/1.jpg", type: "image" }],
+        options: { privacy: "SELF_ONLY", auto_add_music: true, photo_cover_index: 0 },
+      }),
+    });
+    expect(res.ok).toBe(true);
+    expect(f.calls.find((c) => c.path === "/v2/post/publish/content/init/")?.json).toMatchObject({
+      media_type: "PHOTO",
+      post_mode: "DIRECT_POST",
+      source_info: { source: "PULL_FROM_URL", photo_images: ["https://cdn.example.com/1.jpg"], photo_cover_index: 0 },
+    });
   });
 });

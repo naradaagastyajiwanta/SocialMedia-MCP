@@ -6,7 +6,9 @@ import * as schema from "./schemas.js";
 
 const AUTHORIZE = "https://www.linkedin.com/oauth/v2/authorization";
 const TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
-const API = "https://api.linkedin.com/v2";
+const V2_API = "https://api.linkedin.com/v2";
+const REST_API = "https://api.linkedin.com/rest";
+export const LINKEDIN_VERSION = "202611";
 
 export function mapLinkedinError(status: number, body: string): AppError | undefined {
   let json: unknown;
@@ -53,7 +55,11 @@ export interface LinkedinApiOptions {
 
 export function createLinkedinApi(opts: LinkedinApiOptions = {}) {
   const base = { mapError: mapLinkedinError, ...(opts.fetch ? { fetch: opts.fetch } : {}) };
-  const restli = (token: string) => ({ authorization: `Bearer ${token}`, "x-restli-protocol-version": "2.0.0" });
+  const restHeaders = (token: string) => ({
+    authorization: `Bearer ${token}`,
+    "x-restli-protocol-version": "2.0.0",
+    "linkedin-version": LINKEDIN_VERSION,
+  });
   const tokenCall = (params: Record<string, string>) =>
     httpJson(TOKEN, {
       ...base,
@@ -99,68 +105,110 @@ export function createLinkedinApi(opts: LinkedinApiOptions = {}) {
     },
 
     async userinfo(token: string) {
-      return parse(schema.userinfo, await httpJson(`${API}/userinfo`, { ...base, headers: restli(token) }), "userinfo");
+      return parse(
+        schema.userinfo,
+        await httpJson(`${V2_API}/userinfo`, { ...base, headers: { authorization: `Bearer ${token}` } }),
+        "userinfo",
+      );
     },
 
-    async registerUpload(token: string, ownerUrn: string, kind: "image" | "video") {
-      const body = {
-        registerUploadRequest: {
-          recipes: [`urn:li:digitalmediaRecipe:feedshare-${kind}`],
-          owner: ownerUrn,
-          serviceRelationships: [{ relationshipType: "OWNER", identifier: "urn:li:userGeneratedContent" }],
-        },
-      };
-      const raw = await httpJson(`${API}/assets?action=registerUpload`, {
+    async initializeImageUpload(token: string, ownerUrn: string) {
+      const raw = await httpJson(`${REST_API}/images?action=initializeUpload`, {
         ...base,
         method: "POST",
-        body: JSON.stringify(body),
-        headers: { ...restli(token), "content-type": "application/json" },
+        body: JSON.stringify({ initializeUploadRequest: { owner: ownerUrn } }),
+        headers: { ...restHeaders(token), "content-type": "application/json" },
       });
-      const { value } = parse(schema.registerUpload, raw, "register upload");
-      const mechanism = value.uploadMechanism["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"];
-      return { asset: value.asset, uploadUrl: mechanism.uploadUrl, uploadHeaders: mechanism.headers ?? {} };
+      return parse(schema.initializeImageUpload, raw, "initialize image upload").value;
     },
 
-    /** Single-request upload (LinkedIn allows this below 200 MB). Headers from registerUpload are passed through. */
+    async initializeDocumentUpload(token: string, ownerUrn: string) {
+      const raw = await httpJson(`${REST_API}/documents?action=initializeUpload`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({ initializeUploadRequest: { owner: ownerUrn } }),
+        headers: { ...restHeaders(token), "content-type": "application/json" },
+      });
+      return parse(schema.initializeDocumentUpload, raw, "initialize document upload").value;
+    },
+
+    async initializeVideoUpload(token: string, ownerUrn: string, fileSizeBytes: number) {
+      const raw = await httpJson(`${REST_API}/videos?action=initializeUpload`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({
+          initializeUploadRequest: {
+            owner: ownerUrn,
+            fileSizeBytes,
+            uploadCaptions: false,
+            uploadThumbnail: false,
+          },
+        }),
+        headers: { ...restHeaders(token), "content-type": "application/json" },
+      });
+      return parse(schema.initializeVideoUpload, raw, "initialize video upload").value;
+    },
+
+    async finalizeVideoUpload(token: string, videoUrn: string, uploadToken: string, uploadedPartIds: string[]) {
+      await httpRequest(`${REST_API}/videos?action=finalizeUpload`, {
+        ...base,
+        method: "POST",
+        body: JSON.stringify({
+          finalizeUploadRequest: {
+            video: videoUrn,
+            uploadToken,
+            uploadedPartIds,
+          },
+        }),
+        headers: { ...restHeaders(token), "content-type": "application/json" },
+      });
+    },
+
+    /** Uploads a binary file or chunk and returns its ETag header (used by finalizeUpload for videos). */
     async uploadBinary(
       token: string,
       uploadUrl: string,
       blob: Blob,
-      extra: { headers?: Record<string, string>; timeoutMs?: number } = {},
-    ) {
-      await httpRequest(uploadUrl, {
+      extra: { contentType?: string; headers?: Record<string, string>; timeoutMs?: number } = {},
+    ): Promise<string | undefined> {
+      const res = await httpRequest(uploadUrl, {
         ...base,
         method: "PUT",
         body: blob,
-        headers: { ...extra.headers, authorization: `Bearer ${token}` },
+        headers: {
+          ...extra.headers,
+          ...(extra.contentType && { "content-type": extra.contentType }),
+          authorization: `Bearer ${token}`,
+        },
         timeoutMs: extra.timeoutMs ?? 120_000,
       });
+      return res.headers.get("etag") ?? undefined;
     },
 
-    /** Processing status of an uploaded asset: the recipe statuses ("AVAILABLE", "PROCESSING", "CLIENT_ERROR", ...). */
-    async assetStatuses(token: string, assetUrn: string): Promise<string[]> {
-      const id = assetUrn.replace(/^urn:li:digitalmediaAsset:/, "");
-      if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new AppError("INVALID_INPUT", "Unexpected LinkedIn asset id");
-      const raw = await httpJson(`${API}/assets/${id}`, { ...base, headers: restli(token) });
-      return parse(schema.assetStatus, raw, "asset status").recipes.map((r) => r.status);
+    async videoStatus(token: string, videoUrn: string): Promise<string> {
+      const raw = await httpJson(`${REST_API}/videos/${encodeURIComponent(videoUrn)}`, {
+        ...base,
+        headers: restHeaders(token),
+      });
+      return parse(schema.videoStatus, raw, "video status").status;
     },
 
-    /** Deletes a post. LinkedIn answers 204 with no body. */
+    /** Deletes a post via /rest/posts. LinkedIn answers 204 with no body. */
     async deletePost(token: string, urn: string): Promise<void> {
-      await httpRequest(`${API}/ugcPosts/${encodeURIComponent(urn)}`, {
+      await httpRequest(`${REST_API}/posts/${encodeURIComponent(urn)}`, {
         ...base,
         method: "DELETE",
-        headers: restli(token),
+        headers: restHeaders(token),
       });
     },
 
-    /** Makes the post public. NEVER retried. Returns the post URN from the `x-restli-id` header. */
+    /** Creates a post via /rest/posts. NEVER retried. Returns the post URN from the `x-restli-id` header. */
     async createPost(token: string, post: object): Promise<string> {
-      const res = await httpRequest(`${API}/ugcPosts`, {
+      const res = await httpRequest(`${REST_API}/posts`, {
         ...base,
         method: "POST",
         body: JSON.stringify(post),
-        headers: { ...restli(token), "content-type": "application/json" },
+        headers: { ...restHeaders(token), "content-type": "application/json" },
       });
       const id = res.headers.get("x-restli-id");
       if (!id)

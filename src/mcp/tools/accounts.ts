@@ -22,10 +22,34 @@ export function registerAccountTools(server: McpServer, ctx: AppContext): void {
         "Start connecting a social account. Returns a URL the account owner must open in a browser and approve. " +
         "The account appears in list_accounts once they finish. The link is single-use and expires in 10 minutes.",
       inputSchema: z.object({
-        platform: z.enum(["instagram", "youtube", "linkedin", "tiktok", "facebook"]).describe("Platform to connect"),
+        platform: z
+          .enum(["instagram", "youtube", "linkedin", "tiktok", "facebook", "threads"])
+          .describe("Platform to connect"),
       }),
     },
     guard(ctx.logger, ({ platform }) => ok(ctx.oauthService.begin(platform))),
+  );
+
+  server.registerTool(
+    "connect_bluesky",
+    {
+      description:
+        "Connect a Bluesky account using an App Password (never stored or logged — only encrypted session JWTs are kept).",
+      inputSchema: z.object({
+        identifier: z.string().min(1).describe("Bluesky handle (e.g. name.bsky.social) or email"),
+        app_password: z.string().min(1).describe("Bluesky App Password"),
+        service_url: z.url().optional().describe("Optional custom PDS URL (default https://bsky.social)"),
+      }),
+    },
+    guard(ctx.logger, async ({ identifier, app_password, service_url }) =>
+      ok(
+        await ctx.accountService.connectBluesky({
+          identifier,
+          appPassword: app_password,
+          ...(service_url && { serviceUrl: service_url }),
+        }),
+      ),
+    ),
   );
 
   server.registerTool(
