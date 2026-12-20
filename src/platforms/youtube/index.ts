@@ -11,6 +11,7 @@ import { validateYoutube } from "./validate.js";
 export interface YoutubeAdapterOptions extends YoutubeAuthConfig {
   fetch?: typeof fetch;
   download?: Download;
+  maxVideoBytes?: number;
 }
 
 export function createYoutubeAdapter(opts: YoutubeAdapterOptions): PlatformAdapter {
@@ -19,7 +20,7 @@ export function createYoutubeAdapter(opts: YoutubeAdapterOptions): PlatformAdapt
   return {
     platform: "youtube",
     validate: validateYoutube,
-    publish: ({ draft, accessToken }) => publishToYoutube(api, accessToken, draft, download),
+    publish: ({ draft, accessToken }) => publishToYoutube(api, accessToken, draft, download, opts.maxVideoBytes),
     remove: ({ postId, accessToken }) => removeFromYoutube(api, accessToken, postId),
     read: createYoutubeReader(api),
     auth: createYoutubeAuth(api, opts),

@@ -12,7 +12,7 @@ export function registerDraftTools(server: McpServer, ctx: AppContext): void {
         "Create a post draft for one or more connected accounts. Nothing is published. Use publish_draft afterwards.",
       inputSchema: z.object({
         account_ids: z.array(z.string()).min(1).describe("Account ids from list_accounts"),
-        caption: z.string().max(5000),
+        caption: z.string().max(65000),
         media: z.array(z.object({ url: z.url(), type: z.enum(["image", "video"]) })).default([]),
         options: z.record(z.string(), z.unknown()).default({}).describe("Platform extras, e.g. YouTube title/privacy"),
       }),

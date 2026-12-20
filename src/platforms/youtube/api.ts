@@ -1,6 +1,7 @@
 import type * as z from "zod";
 import { AppError } from "../../core/errors.js";
 import { httpJson, httpRequest } from "../../core/http-client.js";
+import { describeShape } from "../../core/shape.js";
 import * as schema from "./schemas.js";
 
 const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -46,7 +47,9 @@ export function mapGoogleError(status: number, body: string): AppError | undefin
 function parse<T extends z.ZodType>(s: T, data: unknown, what: string): z.output<T> {
   const r = s.safeParse(data);
   if (!r.success)
-    throw new AppError("PLATFORM_REJECTED", `Unexpected YouTube response for ${what}`, { cause: r.error });
+    throw new AppError("PLATFORM_REJECTED", `Unexpected YouTube response for ${what}: got ${describeShape(data)}`, {
+      cause: r.error,
+    });
   return r.data;
 }
 

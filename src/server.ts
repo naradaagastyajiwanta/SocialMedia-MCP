@@ -4,9 +4,18 @@ import { createApp } from "./http/app.js";
 
 const config = loadConfigFromProcess();
 const ctx = createContext(config);
+
+const recovered = ctx.drafts.recoverStalePublishing();
+if (recovered.length > 0) {
+  ctx.logger.warn("recovered stale publishing drafts", { count: recovered.length, ids: recovered.map((d) => d.id) });
+}
+
 const server = createApp(ctx, config.pathToken).listen(config.port, config.host, () =>
   ctx.logger.info("social-mcp listening", { host: config.host, port: config.port }),
 );
+// Allow large video uploads (up to 300 MB) on slow connections without hitting Node's 5-minute default timeout.
+server.requestTimeout = 15 * 60 * 1000;
+server.headersTimeout = 60_000;
 
 // Long-lived tokens expire after ~60 days; refresh the ones nearing expiry a few times a day.
 const REFRESH_EVERY_MS = 6 * 3600 * 1000;

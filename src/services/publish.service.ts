@@ -30,6 +30,7 @@ export function createPublishService({ accounts, drafts, audit, adapters, logger
     const draft = drafts.get(draftId);
     if (!draft) throw new AppError("NOT_FOUND", `Draft ${draftId} not found`);
     if (draft.status === "published") throw new AppError("CONFLICT", "Draft is already published.");
+    if (draft.status === "cancelled") throw new AppError("CONFLICT", "Draft is cancelled.");
     const targets = draft.accountIds.map((id) => accounts.get(id));
     if (targets.some((t) => !t))
       throw new AppError("INVALID_INPUT", "One or more accounts of this draft no longer exist.");
@@ -75,6 +76,8 @@ export function createPublishService({ accounts, drafts, audit, adapters, logger
       for (const account of targets) {
         if (results[account.id]?.ok) continue;
         results[account.id] = await publishTo(account, draft);
+        // Persist each account result immediately so a crash/OOM never loses already-published post ids.
+        drafts.update(draft.id, { results });
       }
 
       const allOk = targets.every((t) => results[t.id]?.ok);

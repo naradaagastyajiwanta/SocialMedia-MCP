@@ -76,16 +76,45 @@ export function createDraftsRepo(db: DatabaseSync) {
     },
 
     /**
-     * Atomically moves a draft to `publishing` unless it is already publishing or published.
+     * Atomically moves a draft to `publishing` unless it is already publishing, published, or cancelled.
      * Returns false when another caller got there first, which is what prevents double posts.
      */
     claimForPublishing(id: string): boolean {
       const res = db
         .prepare(
-          "UPDATE drafts SET status='publishing', updated_at=? WHERE id=? AND status NOT IN ('publishing','published')",
+          "UPDATE drafts SET status='publishing', updated_at=? WHERE id=? AND status NOT IN ('publishing','published','cancelled')",
         )
         .run(nowSeconds(), id);
       return Number(res.changes) === 1;
+    },
+
+    /**
+     * Moves drafts stuck in `publishing` (e.g. after a crash or OOM) to `failed`,
+     * preserving already-succeeded account results so retries never duplicate posts.
+     */
+    recoverStalePublishing(staleSeconds = 900, nowFn: () => number = nowSeconds): Draft[] {
+      const cutoff = nowFn() - staleSeconds;
+      const rows = db
+        .prepare("SELECT * FROM drafts WHERE status = 'publishing' AND updated_at <= ?")
+        .all(cutoff)
+        .map(toDraft);
+      const recovered: Draft[] = [];
+      for (const d of rows) {
+        const nextResults: Draft["results"] = { ...d.results };
+        for (const accountId of d.accountIds) {
+          if (!nextResults[accountId]) {
+            nextResults[accountId] = {
+              ok: false,
+              error: "Publishing was interrupted by a server restart or timeout; check the platform before retrying.",
+            };
+          }
+        }
+        const res = db
+          .prepare("UPDATE drafts SET status='failed', results=?, updated_at=? WHERE id=? AND status='publishing'")
+          .run(JSON.stringify(nextResults), nowFn(), d.id);
+        if (Number(res.changes) === 1) recovered.push(find(d.id) as Draft);
+      }
+      return recovered;
     },
   };
 }

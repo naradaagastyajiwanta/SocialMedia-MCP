@@ -61,11 +61,19 @@ export function createUploadsRepo(db: DatabaseSync, now: () => number = nowSecon
       return row ? toUpload(row) : undefined;
     },
 
-    /** Deletes expired rows (any status) and returns them so their files can be removed too. */
+    /** Ids currently tracked in the database, used when sweeping orphaned files on disk. */
+    activeIds(): Set<string> {
+      return new Set(
+        db
+          .prepare("SELECT id FROM uploads")
+          .all()
+          .map((r) => String(r["id"])),
+      );
+    },
+
+    /** Atomically deletes expired rows (any status) and returns them so their files can be removed too. */
     purgeExpired(): Upload[] {
-      const rows = db.prepare("SELECT * FROM uploads WHERE expires_at <= ?").all(now()).map(toUpload);
-      db.prepare("DELETE FROM uploads WHERE expires_at <= ?").run(now());
-      return rows;
+      return db.prepare("DELETE FROM uploads WHERE expires_at <= ? RETURNING *").all(now()).map(toUpload);
     },
   };
 }

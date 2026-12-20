@@ -188,4 +188,27 @@ describe("mediaService.locate and purge", () => {
     clock.t += 901;
     await expect(svc.receive(token, send(MP4))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
+
+  it("opens local uploaded media directly from disk without network calls and enforces maxBytes", async () => {
+    const { svc } = setup();
+    const r = svc.requestUpload("v.mp4");
+    await svc.receive(tokenOf(r.uploadUrl), send(MP4));
+    const local = await svc.openLocalMedia(r.publicUrl, 10_000);
+    expect(local).toBeDefined();
+    expect(local).toMatchObject({ size: MP4.length, contentType: "video/mp4" });
+    expect(Buffer.from(await local!.blob.arrayBuffer())).toEqual(MP4);
+    expect(await svc.openLocalMedia("https://cdn.other.test/v.mp4", 10_000)).toBeUndefined();
+    await expect(svc.openLocalMedia(r.publicUrl, 10)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
+  it("sweeps stale orphaned files on disk during purge", async () => {
+    const { writeFileSync, utimesSync } = await import("node:fs");
+    const { clock, svc, dir } = withClock(1_800_000_000, 900);
+    const orphan = join(dir, `${"a".repeat(32)}.part`);
+    writeFileSync(orphan, "junk");
+    const oldTime = clock.t - 1000;
+    utimesSync(orphan, oldTime, oldTime);
+    await svc.purge();
+    expect(existsSync(orphan)).toBe(false);
+  });
 });

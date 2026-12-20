@@ -73,8 +73,9 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
     const file = ctx.mediaService.locate(String(req.params["name"]));
     if (!file) return void res.status(404).send("Not found");
     res.sendFile(
-      file.path,
+      file.filename,
       {
+        root: file.root,
         dotfiles: "deny",
         headers: {
           "Content-Type": file.contentType,

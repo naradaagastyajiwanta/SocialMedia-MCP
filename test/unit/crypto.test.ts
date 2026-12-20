@@ -30,4 +30,14 @@ describe("crypto", () => {
   it("rejects a key that is not 32 bytes", () => {
     expect(() => createCrypto(Buffer.from("short").toString("base64"))).toThrow(/32 bytes/);
   });
+
+  it("supports decrypting with a previous key during rotation and rejects truncated blobs", () => {
+    const oldKey = newKey();
+    const rotatedKey = newKey();
+    const cipher = createCrypto(oldKey).encrypt("rotate-me");
+    const rotated = createCrypto(rotatedKey, oldKey);
+    expect(rotated.decrypt(cipher)).toBe("rotate-me");
+    expect(rotated.decrypt(rotated.encrypt("fresh"))).toBe("fresh");
+    expect(() => rotated.decrypt(Buffer.from("tiny").toString("base64"))).toThrow(/truncated/);
+  });
 });

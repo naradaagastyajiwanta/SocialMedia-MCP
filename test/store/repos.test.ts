@@ -27,14 +27,43 @@ describe("accounts repo", () => {
     expect(JSON.stringify(db.prepare("SELECT * FROM accounts").all())).not.toContain("plain-token");
   });
 
-  it("reconnecting the same external account updates it instead of duplicating", () => {
+  it("reconnecting the same external account updates it instead of duplicating and keeps refresh token if omitted", () => {
     const { accounts } = setup();
-    const first = accounts.save({ platform: "instagram", handle: "@a", externalId: "1", accessToken: "old" });
+    const first = accounts.save({
+      platform: "instagram",
+      handle: "@a",
+      externalId: "1",
+      accessToken: "old",
+      refreshToken: "keep-r",
+    });
     const second = accounts.save({ platform: "instagram", handle: "@renamed", externalId: "1", accessToken: "new" });
     expect(second).toBe(first);
     expect(accounts.list()).toHaveLength(1);
     expect(accounts.get(first)?.handle).toBe("@renamed");
     expect(accounts.getAccessToken(first)).toBe("new");
+    expect(accounts.getRefreshToken(first)).toBe("keep-r");
+  });
+
+  it("reencryptAll re-encrypts tokens from a previous key to the new primary key", () => {
+    const db = new DatabaseSync(":memory:");
+    migrate(db);
+    const oldKey = newKey();
+    const newK = newKey();
+    const oldRepo = createAccountsRepo(db, createCrypto(oldKey));
+    const id = oldRepo.save({
+      platform: "youtube",
+      handle: "@y",
+      externalId: "1",
+      accessToken: "a1",
+      refreshToken: "r1",
+    });
+
+    const rotatedRepo = createAccountsRepo(db, createCrypto(newK, oldKey));
+    expect(rotatedRepo.reencryptAll()).toBe(1);
+
+    const freshRepo = createAccountsRepo(db, createCrypto(newK));
+    expect(freshRepo.getAccessToken(id)).toBe("a1");
+    expect(freshRepo.getRefreshToken(id)).toBe("r1");
   });
 
   it("raises NOT_FOUND for an unknown account token", () => {
@@ -73,11 +102,29 @@ describe("drafts repo", () => {
     expect(drafts.claimForPublishing(d.id)).toBe(true);
   });
 
-  it("never claims a published draft", () => {
+  it("never claims a published or cancelled draft", () => {
     const { drafts } = setup();
     const d = drafts.create(input);
     drafts.update(d.id, { status: "published" });
     expect(drafts.claimForPublishing(d.id)).toBe(false);
+    const c = drafts.create(input);
+    drafts.update(c.id, { status: "cancelled" });
+    expect(drafts.claimForPublishing(c.id)).toBe(false);
+  });
+
+  it("recovers stale publishing drafts while preserving already-succeeded results", () => {
+    const { db, drafts } = setup();
+    const d = drafts.create({ accountIds: ["a", "b"], caption: "hi", media: [], options: {} });
+    drafts.claimForPublishing(d.id);
+    drafts.update(d.id, { results: { a: { ok: true, postId: "p1" } } });
+    db.prepare("UPDATE drafts SET updated_at = ? WHERE id = ?").run(100, d.id);
+
+    const recovered = drafts.recoverStalePublishing(60, () => 200);
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0]?.status).toBe("failed");
+    expect(recovered[0]?.results["a"]).toEqual({ ok: true, postId: "p1" });
+    expect(recovered[0]?.results["b"]?.ok).toBe(false);
+    expect(recovered[0]?.results["b"]?.error).toMatch(/interrupted/i);
   });
 });
 

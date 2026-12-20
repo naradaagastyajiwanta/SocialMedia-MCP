@@ -118,11 +118,29 @@ describe("publishService", () => {
     expect(yt.calls).toBe(2);
   });
 
-  it("reports unknown drafts and vanished accounts", async () => {
-    const { ctx } = setup();
+  it("reports unknown drafts, cancelled drafts, and vanished accounts", async () => {
+    const { ctx, acc, draftFor } = setup();
     await expect(ctx.publishService.publish("nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const cancelled = draftFor(acc("instagram", "@a"));
+    ctx.drafts.update(cancelled.id, { status: "cancelled" });
+    await expect(ctx.publishService.publish(cancelled.id)).rejects.toMatchObject({ code: "CONFLICT" });
     // a draft pointing at an account id that no longer exists
     const ghost = ctx.drafts.create({ accountIds: ["ghost"], caption: "x", media: [], options: {} });
     expect(() => ctx.publishService.preview(ghost.id)).toThrow(/no longer exist/);
+  });
+
+  it("persists each account result incrementally before moving to the next account", async () => {
+    let seenBeforeSecond: unknown;
+    const { ctx, acc, draftFor } = setup([
+      fakeAdapter("instagram", () => Promise.resolve({ ok: true, postId: "ig-ok" })),
+      fakeAdapter("youtube", () => {
+        seenBeforeSecond = ctx.drafts.list()[0]?.results;
+        return Promise.resolve({ ok: false, error: "quota" });
+      }),
+    ]);
+    const igId = acc("instagram", "@a");
+    const ytId = acc("youtube", "@y");
+    await ctx.publishService.publish(draftFor(igId, ytId).id);
+    expect(seenBeforeSecond).toEqual({ [igId]: { ok: true, postId: "ig-ok" } });
   });
 });

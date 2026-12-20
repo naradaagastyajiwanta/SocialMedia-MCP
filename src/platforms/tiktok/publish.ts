@@ -127,12 +127,13 @@ export async function publishToTiktok(
   draft: Draft,
   download: Download,
   tuning: PublishTuning = DEFAULT_TUNING,
+  maxVideoBytes = MAX_VIDEO_BYTES,
 ): Promise<PublishResult> {
   const video = draft.media[0];
   if (draft.media.length !== 1 || video?.type !== "video")
     throw new AppError("INVALID_INPUT", "TikTok needs exactly one video");
 
-  const file = await download(video.url, { maxBytes: MAX_VIDEO_BYTES });
+  const file = await download(video.url, { maxBytes: maxVideoBytes });
   if (!file.contentType.startsWith("video/") && file.contentType !== "application/octet-stream") {
     throw new AppError("INVALID_INPUT", `The URL did not return a video (content type ${file.contentType})`);
   }

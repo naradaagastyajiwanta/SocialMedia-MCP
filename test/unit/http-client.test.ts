@@ -48,6 +48,40 @@ describe("httpJson", () => {
     });
   });
 
+  it("aborts chunked oversized streams before buffering everything", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(10));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(
+      httpJson(url, { maxBytes: 5, fetch: () => Promise.resolve(new Response(stream)) }),
+    ).rejects.toMatchObject({ code: "PLATFORM_REJECTED", message: "Response too large" });
+    expect(cancelled).toBe(true);
+  });
+
+  it("honors Retry-After header on HTTP 429 GET retries", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("{}", { status: 429, headers: { "retry-after": "1" } }))
+        .mockResolvedValueOnce(json({ ok: true }));
+      const p = httpJson(url, { fetch: f });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(f).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5);
+      expect(await p).toEqual({ ok: true });
+      expect(f).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("treats an empty body as null", async () => {
     expect(await httpJson(url, { fetch: () => Promise.resolve(new Response("", { status: 200 })) })).toBeNull();
   });
@@ -67,10 +101,13 @@ describe("httpJson: large integer ids", () => {
     expect(body.data[0]!.id).toBe("17841400000000123");
   });
 
-  it("leaves ordinary numbers, decimals and strings alone", async () => {
+  it("leaves ordinary numbers, decimals and strings alone (including colon-number sequences inside strings)", async () => {
+    const caption = 'ref": 1234567890123456, done';
     const body = await httpJson("https://x.test/", {
-      fetch: serve('{"n": 1234567890123, "f": 1.5, "s": "17841400000000001", "big": 1234567890123456.5}'),
+      fetch: serve(
+        JSON.stringify({ n: 1234567890123, f: 1.5, s: "17841400000000001", big: 1234567890123456.5, caption }),
+      ),
     });
-    expect(body).toMatchObject({ n: 1234567890123, f: 1.5, s: "17841400000000001" });
+    expect(body).toMatchObject({ n: 1234567890123, f: 1.5, s: "17841400000000001", caption });
   });
 });

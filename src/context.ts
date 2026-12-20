@@ -1,6 +1,7 @@
 import type { Config } from "./config.js";
 import { createCrypto } from "./core/crypto.js";
 import { createLogger, type Logger } from "./core/logger.js";
+import { downloadMedia } from "./core/media-download.js";
 import { buildAdapters, type AdapterMap } from "./platforms/registry.js";
 import { createMediaService } from "./services/media.service.js";
 import { createAccountService } from "./services/account.service.js";
@@ -24,13 +25,14 @@ export function createContext(
     Config,
     "dbPath" | "encKey" | "publicBaseUrl" | "instagram" | "youtube" | "linkedin" | "tiktok" | "facebook"
   > &
-    Partial<Pick<Config, "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds" | "appName" | "contactEmail">>,
+    Partial<
+      Pick<Config, "encKeyPrev" | "mediaDir" | "mediaMaxBytes" | "mediaKeepSeconds" | "appName" | "contactEmail">
+    >,
   overrides: { adapters?: AdapterMap; logger?: Logger } = {},
 ) {
   const logger = overrides.logger ?? createLogger();
-  const adapters = overrides.adapters ?? buildAdapters(config);
   const db = openDb(config.dbPath);
-  const crypto = createCrypto(config.encKey);
+  const crypto = createCrypto(config.encKey, config.encKeyPrev);
   const accounts = createAccountsRepo(db, crypto);
   const drafts = createDraftsRepo(db);
   const audit = createAuditRepo(db);
@@ -44,6 +46,12 @@ export function createContext(
     retentionSeconds: config.mediaKeepSeconds ?? 24 * 3600,
     ...(config.publicBaseUrl && { publicBaseUrl: config.publicBaseUrl }),
   });
+  const adapters =
+    overrides.adapters ??
+    buildAdapters(config, {
+      download: async (url, opts) =>
+        (await mediaService.openLocalMedia(url, opts.maxBytes)) ?? downloadMedia(url, opts),
+    });
   const tokens = createTokenService({ accounts, adapters, audit, logger });
   return {
     logger,
@@ -63,7 +71,7 @@ export function createContext(
     commentService: createCommentService({ accounts, adapters, audit, tokens }),
     deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens }),
     readService: createReadService({ accounts, adapters, tokens }),
-    oauthService: createOAuthService({ accounts, states, audit, adapters, logger }),
+    oauthService: createOAuthService({ accounts, states, audit, adapters, logger, tokens }),
     close: () => db.close(),
   };
 }

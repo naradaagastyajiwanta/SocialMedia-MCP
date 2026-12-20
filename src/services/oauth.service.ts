@@ -5,6 +5,7 @@ import type { AdapterMap } from "../platforms/registry.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
 import type { OAuthStatesRepo } from "../store/oauth-states.repo.js";
+import type { TokenService } from "./token.service.js";
 
 const STATE_TTL_SECONDS = 600;
 const REFRESH_WINDOW_SECONDS = 7 * 24 * 3600;
@@ -15,9 +16,10 @@ export interface OAuthServiceDeps {
   audit: AuditRepo;
   adapters: AdapterMap;
   logger: Logger;
+  tokens?: TokenService;
 }
 
-export function createOAuthService({ accounts, states, audit, adapters, logger }: OAuthServiceDeps) {
+export function createOAuthService({ accounts, states, audit, adapters, logger, tokens }: OAuthServiceDeps) {
   const authOf = (platform: string) => {
     const auth = adapters[platform]?.auth;
     if (!auth)
@@ -86,12 +88,16 @@ export function createOAuthService({ accounts, states, audit, adapters, logger }
         const refreshToken = accounts.getRefreshToken(account.id);
         if (auth.requiresRefreshToken && !refreshToken) continue; // nothing to refresh with: the account must be reconnected
         try {
-          const next = await auth.refresh({
-            accessToken: accounts.getAccessToken(account.id),
-            ...(refreshToken && { refreshToken }),
-          });
-          accounts.updateTokens(account.id, next.accessToken, next.expiresAt, next.refreshToken);
-          audit.record("refresh_token", { id: account.id, platform: account.platform });
+          if (tokens) {
+            await tokens.refreshAccount(account, { reason: "proactive" });
+          } else {
+            const next = await auth.refresh({
+              accessToken: accounts.getAccessToken(account.id),
+              ...(refreshToken && { refreshToken }),
+            });
+            accounts.updateTokens(account.id, next.accessToken, next.expiresAt, next.refreshToken);
+            audit.record("refresh_token", { id: account.id, platform: account.platform });
+          }
           refreshed++;
         } catch (e) {
           failed++;

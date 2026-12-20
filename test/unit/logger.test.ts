@@ -25,4 +25,15 @@ describe("logger", () => {
     const err = Object.assign(new Error("boom"), { token: "leak" });
     expect(JSON.stringify(redact({ error: err }))).not.toContain("leak");
   });
+
+  it("scrubs inline secrets from error messages and preserves redacted causes", () => {
+    const cause = new Error("GET https://api.test/?access_token=SECRET123&code=XYZ999");
+    const err = new Error("request failed with client_secret=TOPSECRET", { cause });
+    const out = JSON.stringify(redact({ error: err }));
+    expect(out).not.toContain("SECRET123");
+    expect(out).not.toContain("XYZ999");
+    expect(out).not.toContain("TOPSECRET");
+    expect(out).toContain("access_token=[redacted]");
+    expect(out).toContain("client_secret=[redacted]");
+  });
 });

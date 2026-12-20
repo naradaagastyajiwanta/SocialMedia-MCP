@@ -34,6 +34,12 @@ describe("loadConfig", () => {
   it("rejects an out-of-range port", () => {
     expect(() => loadConfig({ ...valid, SOCIAL_MCP_PORT: "70000" })).toThrow(/SOCIAL_MCP_PORT/);
   });
+
+  it("accepts an optional TOKEN_ENC_KEY_PREV for key rotation", () => {
+    const prev = newKey();
+    expect(loadConfig({ ...valid, TOKEN_ENC_KEY_PREV: prev }).encKeyPrev).toBe(prev);
+    expect(() => loadConfig({ ...valid, TOKEN_ENC_KEY_PREV: "bad" })).toThrow(/TOKEN_ENC_KEY_PREV/);
+  });
 });
 
 describe("loadConfig: Instagram", () => {

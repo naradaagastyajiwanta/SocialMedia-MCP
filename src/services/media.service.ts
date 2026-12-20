@@ -1,9 +1,10 @@
-import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { createWriteStream, openAsBlob } from "node:fs";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AppError } from "../core/errors.js";
+import type { FetchedMedia } from "../core/media-download.js";
 import type { AuditRepo } from "../store/audit.repo.js";
 import type { Upload, UploadsRepo } from "../store/uploads.repo.js";
 
@@ -138,20 +139,52 @@ export function createMediaService({
     },
 
     /** The file behind a public name, if it is finished and not expired. */
-    locate(name: string): { path: string; contentType: string; size: number } | undefined {
+    locate(
+      name: string,
+    ): { path: string; root: string; filename: string; contentType: string; size: number } | undefined {
       const m = MEDIA_FILE.exec(name);
       if (!m?.[1]) return undefined;
       const u = uploads.getServable(m[1]);
       if (!u || u.ext !== m[2]) return undefined;
-      return { path: filePath(u), contentType: u.contentType, size: u.size ?? 0 };
+      const filename = `${u.id}.${u.ext}`;
+      return { path: filePath(u), root, filename, contentType: u.contentType, size: u.size ?? 0 };
     },
 
-    /** Removes expired uploads from the database and the disk. Safe to run often. */
+    /** Opens a local uploaded file directly from disk as a Blob, avoiding HTTPS hairpin loops and RAM buffering. */
+    async openLocalMedia(rawUrl: string, maxBytes: number): Promise<FetchedMedia | undefined> {
+      if (!publicBaseUrl) return undefined;
+      const prefix = `${publicBaseUrl}/media/`;
+      if (!rawUrl.startsWith(prefix)) return undefined;
+      const name = rawUrl.slice(prefix.length).split(/[?#]/)[0] ?? "";
+      const file = this.locate(name);
+      if (!file) return undefined;
+      if (file.size > maxBytes) {
+        throw new AppError("INVALID_INPUT", `Media file is larger than the ${Math.round(maxBytes / 1048576)} MB limit`);
+      }
+      const blob = await openAsBlob(file.path, { type: file.contentType });
+      return { blob, size: file.size, contentType: file.contentType };
+    },
+
+    /** Removes expired uploads and stale orphaned disk files. Safe to run often. */
     async purge(): Promise<number> {
       const expired = uploads.purgeExpired();
       await Promise.all(
         expired.flatMap((u) => [rm(filePath(u), { force: true }), rm(join(root, `${u.id}.part`), { force: true })]),
       );
+      const active = uploads.activeIds();
+      const orphanCutoffMs = (now() - linkSeconds) * 1000;
+      const entries = await readdir(root).catch(() => [] as string[]);
+      for (const entry of entries) {
+        const partMatch = /^([0-9a-f]{32})\.part$/.exec(entry);
+        const fileMatch = MEDIA_FILE.exec(entry);
+        const id = partMatch?.[1] ?? fileMatch?.[1];
+        if (!id || active.has(id)) continue;
+        const full = join(root, entry);
+        const info = await stat(full).catch(() => undefined);
+        if (info && info.isFile() && info.mtimeMs <= orphanCutoffMs) {
+          await rm(full, { force: true });
+        }
+      }
       return expired.length;
     },
   };

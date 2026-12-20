@@ -4,6 +4,10 @@ import * as z from "zod";
 const schema = z.object({
   MCP_PATH_TOKEN: z.string().min(32, "must be at least 32 characters"),
   TOKEN_ENC_KEY: z.string().refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64"),
+  TOKEN_ENC_KEY_PREV: z
+    .string()
+    .refine((v) => Buffer.from(v, "base64").length === 32, "must be 32 bytes, base64")
+    .optional(),
   SOCIAL_MCP_PORT: z.coerce.number().int().min(1).max(65535).default(8794),
   SOCIAL_MCP_HOST: z.string().default("127.0.0.1"),
   SOCIAL_MCP_DB: z.string().default("social.db"),
@@ -30,6 +34,7 @@ export interface Config {
   host: string;
   pathToken: string;
   encKey: string;
+  encKeyPrev?: string;
   dbPath: string;
   mediaDir: string;
   mediaMaxBytes: number;
@@ -110,6 +115,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     host: v.SOCIAL_MCP_HOST,
     pathToken: v.MCP_PATH_TOKEN,
     encKey: v.TOKEN_ENC_KEY,
+    ...(v.TOKEN_ENC_KEY_PREV && { encKeyPrev: v.TOKEN_ENC_KEY_PREV }),
     dbPath: v.SOCIAL_MCP_DB,
     mediaDir: v.SOCIAL_MCP_MEDIA_DIR,
     mediaMaxBytes: v.SOCIAL_MCP_MEDIA_MAX_MB * 1048576,

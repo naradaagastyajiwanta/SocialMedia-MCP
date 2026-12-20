@@ -11,6 +11,7 @@ export interface TiktokAdapterOptions extends TiktokAuthConfig {
   fetch?: typeof fetch;
   download?: Download;
   tuning?: Partial<PublishTuning>;
+  maxVideoBytes?: number;
 }
 
 export function createTiktokAdapter(opts: TiktokAdapterOptions): PlatformAdapter {
@@ -20,7 +21,7 @@ export function createTiktokAdapter(opts: TiktokAdapterOptions): PlatformAdapter
   return {
     platform: "tiktok",
     validate: validateTiktok,
-    publish: ({ draft, accessToken }) => publishToTiktok(api, accessToken, draft, download, tuning),
+    publish: ({ draft, accessToken }) => publishToTiktok(api, accessToken, draft, download, tuning, opts.maxVideoBytes),
     read: createTiktokReader(api),
     auth: createTiktokAuth(api, opts),
   };
