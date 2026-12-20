@@ -23,14 +23,16 @@ export interface YoutubeAuthConfig {
 
 export function createYoutubeAuth(api: YoutubeApi, cfg: YoutubeAuthConfig): PlatformAuth {
   return {
+    usePkce: true,
     // Access tokens last about an hour: they are refreshed on demand, just before use, not in the background.
     proactiveRefreshSeconds: 0,
     requiresRefreshToken: true,
 
-    authorizeUrl: (state) => api.authorizeUrl(cfg.clientId, cfg.redirectUri, state, SCOPES),
+    authorizeUrl: (state, codeChallenge) =>
+      api.authorizeUrl(cfg.clientId, cfg.redirectUri, state, SCOPES, codeChallenge),
 
-    async completeAuthorization(code): Promise<ConnectedAccount> {
-      const t = await api.exchangeCode(cfg.clientId, cfg.clientSecret, cfg.redirectUri, code);
+    async completeAuthorization(code, codeVerifier): Promise<ConnectedAccount> {
+      const t = await api.exchangeCode(cfg.clientId, cfg.clientSecret, cfg.redirectUri, code, codeVerifier);
       if (!t.refresh_token) {
         throw new AppError(
           "PLATFORM_REJECTED",

@@ -1,14 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../core/errors.js";
-import type { Draft, DraftContent, DraftStatus, MediaItem } from "../domain/types.js";
+import type { Draft, DraftContent, DraftStatus, MediaItem, PlatformOverride } from "../domain/types.js";
 import { nowSeconds } from "./db.js";
 
 export interface NewDraft extends DraftContent {
   accountIds: string[];
+  overrides?: Record<string, PlatformOverride>;
 }
 
-export type DraftPatch = Partial<Pick<Draft, "status" | "results" | "scheduledAt" | "caption">>;
+export type DraftPatch = Partial<
+  Pick<Draft, "accountIds" | "media" | "options" | "overrides" | "status" | "results" | "scheduledAt" | "caption">
+>;
 
 type Row = Record<string, string | number | null | Uint8Array | bigint>;
 
@@ -18,6 +21,7 @@ const toDraft = (r: Row): Draft => ({
   caption: String(r["caption"]),
   media: JSON.parse(String(r["media"])) as MediaItem[],
   options: JSON.parse(String(r["options"])) as Record<string, unknown>,
+  overrides: JSON.parse(String(r["overrides"] ?? "{}")) as Record<string, PlatformOverride>,
   scheduledAt: r["scheduled_at"] === null ? null : Number(r["scheduled_at"]),
   status: String(r["status"]) as DraftStatus,
   results: JSON.parse(String(r["results"])) as Draft["results"],
@@ -38,9 +42,22 @@ export function createDraftsRepo(db: DatabaseSync) {
       const id = randomUUID();
       const t = nowSeconds();
       db.prepare(
-        "INSERT INTO drafts (id, account_ids, caption, media, options, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
-      ).run(id, JSON.stringify(d.accountIds), d.caption, JSON.stringify(d.media), JSON.stringify(d.options), t, t);
+        "INSERT INTO drafts (id, account_ids, caption, media, options, overrides, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+      ).run(
+        id,
+        JSON.stringify(d.accountIds),
+        d.caption,
+        JSON.stringify(d.media),
+        JSON.stringify(d.options),
+        JSON.stringify(d.overrides ?? {}),
+        t,
+        t,
+      );
       return find(id) as Draft;
+    },
+
+    remove(id: string): boolean {
+      return Number(db.prepare("DELETE FROM drafts WHERE id = ?").run(id).changes) === 1;
     },
 
     /** Drafts that target this account, whatever their status. */
@@ -60,11 +77,59 @@ export function createDraftsRepo(db: DatabaseSync) {
       return rows.map(toDraft);
     },
 
+    /** Cursor-paginated draft list (newest first). Cursor format: `<createdAt>:<id>`. */
+    listPage(opts: { status?: DraftStatus; limit?: number; cursor?: string } = {}): {
+      items: Draft[];
+      nextCursor?: string;
+    } {
+      const limit = Math.max(1, Math.min(opts.limit ?? 20, 100));
+      let cursorAt: number | undefined;
+      let cursorId: string | undefined;
+      if (opts.cursor) {
+        const sep = opts.cursor.indexOf(":");
+        if (sep <= 0) throw new AppError("INVALID_INPUT", "Invalid draft pagination cursor");
+        cursorAt = Number(opts.cursor.slice(0, sep));
+        cursorId = opts.cursor.slice(sep + 1);
+        if (!Number.isFinite(cursorAt) || !cursorId)
+          throw new AppError("INVALID_INPUT", "Invalid draft pagination cursor");
+      }
+
+      const conditions: string[] = [];
+      const params: (string | number)[] = [];
+      if (opts.status) {
+        conditions.push("status = ?");
+        params.push(opts.status);
+      }
+      if (cursorAt !== undefined && cursorId !== undefined) {
+        conditions.push("(created_at < ? OR (created_at = ? AND id < ?))");
+        params.push(cursorAt, cursorAt, cursorId);
+      }
+      const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      params.push(limit + 1);
+      const rows = db
+        .prepare(`SELECT * FROM drafts ${where} ORDER BY created_at DESC, id DESC LIMIT ?`)
+        .all(...params)
+        .map(toDraft);
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
+      const last = items[items.length - 1];
+      return {
+        items,
+        ...(hasMore && last ? { nextCursor: `${last.createdAt}:${last.id}` } : {}),
+      };
+    },
+
     update(id: string, patch: DraftPatch): Draft {
       const cur = find(id);
       if (!cur) throw new AppError("NOT_FOUND", `Draft ${id} not found`);
       const next = { ...cur, ...patch };
-      db.prepare("UPDATE drafts SET status=?, results=?, scheduled_at=?, caption=?, updated_at=? WHERE id=?").run(
+      db.prepare(
+        "UPDATE drafts SET account_ids=?, media=?, options=?, overrides=?, status=?, results=?, scheduled_at=?, caption=?, updated_at=? WHERE id=?",
+      ).run(
+        JSON.stringify(next.accountIds),
+        JSON.stringify(next.media),
+        JSON.stringify(next.options),
+        JSON.stringify(next.overrides ?? {}),
         next.status,
         JSON.stringify(next.results),
         next.scheduledAt,

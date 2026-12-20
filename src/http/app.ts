@@ -6,6 +6,7 @@ import { toAppError } from "../core/errors.js";
 import { isValidToken } from "./auth.js";
 import { homePage, privacyPage, termsPage } from "./legal-pages.js";
 import { oauthPage } from "./oauth-page.js";
+import { uploadPage } from "./upload-page.js";
 
 /** Stateless MCP over HTTP: a fresh server and transport per request. Auth is the secret path token. */
 export function createApp(ctx: AppContext, pathToken: string): Express {
@@ -44,6 +45,24 @@ export function createApp(ctx: AppContext, pathToken: string): Express {
       ctx.logger.error("request failed", { error: e });
       if (!res.headersSent) res.status(500).send("Internal server error");
     }
+  });
+
+  // Browser-friendly upload form for the same one-time token (no terminal/curl needed).
+  app.get("/upload/:token", (req, res) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy":
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
+      "X-Content-Type-Options": "nosniff",
+    });
+    const info = ctx.mediaService.inspectUpload(String(req.params["token"]));
+    if (!info) {
+      return void res
+        .status(404)
+        .send(oauthPage("Upload link unavailable", "This upload link was not found, already used, or expired."));
+    }
+    res.send(uploadPage({ appName: ctx.branding.appName, ...info }));
   });
 
   // One-time upload link (from the request_upload tool). The token in the path is the credential: never logged, single use.

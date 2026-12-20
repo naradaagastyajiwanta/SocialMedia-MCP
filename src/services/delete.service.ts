@@ -3,6 +3,7 @@ import type { Account, Draft, PublishResult } from "../domain/types.js";
 import type { AdapterMap } from "../platforms/registry.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
+import type { ConfirmationsRepo } from "../store/confirmations.repo.js";
 import type { DraftsRepo } from "../store/drafts.repo.js";
 import type { TokenService } from "./token.service.js";
 
@@ -12,14 +13,19 @@ export interface DeleteServiceDeps {
   audit: AuditRepo;
   adapters: AdapterMap;
   tokens: TokenService;
+  confirmations: ConfirmationsRepo;
   now?: () => number;
 }
 
 export interface DeletePreview {
   preview: true;
+  confirmationToken: string;
   note: string;
   willDelete: { account: string; postId: string; url?: string; caption: string };
 }
+
+const CONFIRM_ACTION = "delete_post";
+const confirmPayload = (draftId: string, accountId: string, postId: string) => ({ draftId, accountId, postId });
 
 /**
  * Removes a post that THIS server published. The post id always comes from the draft's stored result,
@@ -31,6 +37,7 @@ export function createDeleteService({
   audit,
   adapters,
   tokens,
+  confirmations,
   now = () => Math.floor(Date.now() / 1000),
 }: DeleteServiceDeps) {
   function resolve(
@@ -67,12 +74,17 @@ export function createDeleteService({
   }
 
   return {
-    /** Nothing is deleted. The caller must show this to the user and then call `remove`. */
+    /** Nothing is deleted. The caller must show this to the user and then call `remove` with confirmationToken. */
     preview(draftId: string, accountId?: string): DeletePreview {
       const { draft, account, result } = resolve(draftId, accountId);
+      const confirmationToken = confirmations.issue(
+        CONFIRM_ACTION,
+        confirmPayload(draft.id, account.id, result.postId),
+      );
       return {
         preview: true,
-        note: "Nothing was deleted. Re-run with confirm=true after the user approves. Deleting cannot be undone.",
+        confirmationToken,
+        note: "Nothing was deleted. Re-run with confirm=true and confirmation_token after the user approves. Deleting cannot be undone.",
         willDelete: {
           account: `${account.platform}/${account.handle}`,
           postId: result.postId,
@@ -82,8 +94,17 @@ export function createDeleteService({
       };
     },
 
-    async remove(draftId: string, accountId?: string): Promise<Draft> {
+    async remove(draftId: string, accountId: string | undefined, confirmationToken: string): Promise<Draft> {
       const { draft, account, result } = resolve(draftId, accountId);
+      if (
+        !confirmationToken ||
+        !confirmations.consume(confirmationToken, CONFIRM_ACTION, confirmPayload(draft.id, account.id, result.postId))
+      ) {
+        throw new AppError(
+          "INVALID_INPUT",
+          "Invalid, missing, or expired confirmation_token. Call delete_post with confirm=false first to get a preview.",
+        );
+      }
       const adapter = adapters[account.platform];
       if (!adapter?.remove)
         throw new AppError("NOT_IMPLEMENTED", `Deleting posts on ${account.platform} is not supported`);

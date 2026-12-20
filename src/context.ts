@@ -14,6 +14,7 @@ import { createReadService } from "./services/read.service.js";
 import { createTokenService } from "./services/token.service.js";
 import { createAccountsRepo } from "./store/accounts.repo.js";
 import { createAuditRepo } from "./store/audit.repo.js";
+import { createConfirmationsRepo } from "./store/confirmations.repo.js";
 import { openDb } from "./store/db.js";
 import { createDraftsRepo } from "./store/drafts.repo.js";
 import { createOAuthStatesRepo } from "./store/oauth-states.repo.js";
@@ -36,6 +37,7 @@ export function createContext(
   const accounts = createAccountsRepo(db, crypto);
   const drafts = createDraftsRepo(db);
   const audit = createAuditRepo(db);
+  const confirmations = createConfirmationsRepo(db);
   const states = createOAuthStatesRepo(db);
   const uploads = createUploadsRepo(db);
   const mediaService = createMediaService({
@@ -63,13 +65,14 @@ export function createContext(
     accounts,
     drafts,
     audit,
+    confirmations,
     tokens,
     mediaService,
     draftService: createDraftService({ accounts, drafts, audit, adapters }),
-    publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens }),
-    accountService: createAccountService({ accounts, drafts, audit }),
-    commentService: createCommentService({ accounts, adapters, audit, tokens }),
-    deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens }),
+    publishService: createPublishService({ accounts, drafts, audit, adapters, logger, tokens, confirmations }),
+    accountService: createAccountService({ accounts, drafts, audit, confirmations }),
+    commentService: createCommentService({ accounts, adapters, audit, tokens, confirmations }),
+    deleteService: createDeleteService({ accounts, drafts, audit, adapters, tokens, confirmations }),
     readService: createReadService({ accounts, adapters, tokens }),
     oauthService: createOAuthService({ accounts, states, audit, adapters, logger, tokens }),
     close: () => db.close(),

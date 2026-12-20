@@ -71,7 +71,13 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
     });
 
   return {
-    authorizeUrl(clientId: string, redirectUri: string, state: string, scopes: string[]): string {
+    authorizeUrl(
+      clientId: string,
+      redirectUri: string,
+      state: string,
+      scopes: string[],
+      codeChallenge?: string,
+    ): string {
       // access_type=offline + prompt=consent make Google return a refresh token every time.
       const q = new URLSearchParams({
         client_id: clientId,
@@ -82,18 +88,26 @@ export function createYoutubeApi(opts: YoutubeApiOptions = {}) {
         access_type: "offline",
         prompt: "consent",
         include_granted_scopes: "true",
+        ...(codeChallenge && { code_challenge: codeChallenge, code_challenge_method: "S256" }),
       });
       // Google expects %20 between scopes; URLSearchParams would write "+".
       return `${AUTHORIZE}?${q.toString().replaceAll("+", "%20")}`;
     },
 
-    async exchangeCode(clientId: string, clientSecret: string, redirectUri: string, code: string) {
+    async exchangeCode(
+      clientId: string,
+      clientSecret: string,
+      redirectUri: string,
+      code: string,
+      codeVerifier?: string,
+    ) {
       const raw = await form({
         client_id: clientId,
         client_secret: clientSecret,
         redirect_uri: redirectUri,
         grant_type: "authorization_code",
         code,
+        ...(codeVerifier && { code_verifier: codeVerifier }),
       });
       return parse(schema.tokenResponse, raw, "code exchange");
     },

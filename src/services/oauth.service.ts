@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { AppError } from "../core/errors.js";
 import type { Logger } from "../core/logger.js";
 import type { Account } from "../domain/types.js";
@@ -31,11 +32,14 @@ export function createOAuthService({ accounts, states, audit, adapters, logger, 
   };
 
   return {
-    /** Step 1: returns the URL the account owner must open to grant access. */
+    /** Step 1: returns the URL the account owner must open to grant access (with PKCE S256 when supported). */
     begin(platform: string): { authorizeUrl: string; expiresInSeconds: number } {
       const auth = authOf(platform);
+      const codeVerifier = auth.usePkce ? randomBytes(32).toString("base64url") : undefined;
+      const codeChallenge = codeVerifier ? createHash("sha256").update(codeVerifier).digest("base64url") : undefined;
+      const state = states.create(platform, STATE_TTL_SECONDS, codeVerifier);
       return {
-        authorizeUrl: auth.authorizeUrl(states.create(platform, STATE_TTL_SECONDS)),
+        authorizeUrl: auth.authorizeUrl(state, codeChallenge),
         expiresInSeconds: STATE_TTL_SECONDS,
       };
     },
@@ -43,15 +47,16 @@ export function createOAuthService({ accounts, states, audit, adapters, logger, 
     /** Step 2: called by the OAuth callback. Rejects unknown, reused or expired state. */
     async completeAll(platform: string, state: string, code: string): Promise<Account[]> {
       const auth = authOf(platform);
-      if (!states.consume(state, platform)) {
+      const consumed = states.consumeWithVerifier(state, platform);
+      if (!consumed.valid) {
         throw new AppError(
           "INVALID_INPUT",
           "This connection link is invalid or expired. Start again with connect_account.",
         );
       }
       const list = auth.completeAuthorizationAll
-        ? await auth.completeAuthorizationAll(code)
-        : [await auth.completeAuthorization(code)];
+        ? await auth.completeAuthorizationAll(code, consumed.codeVerifier)
+        : [await auth.completeAuthorization(code, consumed.codeVerifier)];
       if (list.length === 0) {
         throw new AppError("INVALID_INPUT", `No ${platform} account was returned during authorization.`);
       }

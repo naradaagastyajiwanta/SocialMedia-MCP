@@ -34,7 +34,7 @@ describe("accountService.disconnect", () => {
     const { ctx, add } = setup();
     const a = add("instagram", "@a");
     const published = draftFor(ctx, a);
-    await ctx.publishService.publish(published.id);
+    await ctx.publishService.publish(published.id, ctx.publishService.preview(published.id).confirmationToken);
     draftFor(ctx, a);
     expect(ctx.accountService.preview(a)).toMatchObject({ unfinishedDrafts: 1, publishedPosts: 1 });
   });
@@ -43,7 +43,9 @@ describe("accountService.disconnect", () => {
     const { ctx, add } = setup();
     const a = add("instagram", "@a");
     const b = add("instagram", "@b");
-    expect(ctx.accountService.remove(a)).toEqual({ disconnected: "instagram/@a" });
+    const token = ctx.accountService.preview(a).confirmationToken;
+    expect(() => ctx.accountService.remove(a, "wrong")).toThrow(/confirmation_token/);
+    expect(ctx.accountService.remove(a, token)).toEqual({ disconnected: "instagram/@a" });
     expect(ctx.accounts.get(a)).toBeUndefined();
     expect(ctx.accounts.getRefreshToken(a)).toBeUndefined();
     expect(ctx.accounts.get(b)).toBeDefined();
@@ -59,8 +61,8 @@ describe("accountService.disconnect", () => {
     const { ctx, add } = setup();
     const a = add("instagram", "@a");
     const d = draftFor(ctx, a);
-    ctx.accountService.remove(a);
-    await expect(ctx.publishService.publish(d.id)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    ctx.accountService.remove(a, ctx.accountService.preview(a).confirmationToken);
+    await expect(ctx.publishService.publish(d.id, "t")).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
   it("does not touch drafts of other accounts", async () => {
@@ -68,8 +70,10 @@ describe("accountService.disconnect", () => {
     const a = add("instagram", "@a");
     const b = add("youtube", "@b");
     const d = draftFor(ctx, b);
-    ctx.accountService.remove(a);
-    expect((await ctx.publishService.publish(d.id)).status).toBe("published");
+    ctx.accountService.remove(a, ctx.accountService.preview(a).confirmationToken);
+    expect((await ctx.publishService.publish(d.id, ctx.publishService.preview(d.id).confirmationToken)).status).toBe(
+      "published",
+    );
   });
 
   it("refuses while a post is being published to the account", () => {
@@ -77,13 +81,13 @@ describe("accountService.disconnect", () => {
     const a = add("instagram", "@a");
     const d = draftFor(ctx, a);
     expect(ctx.drafts.claimForPublishing(d.id)).toBe(true);
-    expect(() => ctx.accountService.remove(a)).toThrow(/being published/);
+    expect(() => ctx.accountService.remove(a, "t")).toThrow(/being published/);
     expect(() => ctx.accountService.preview(a)).toThrow(/being published/);
     expect(ctx.accounts.get(a)).toBeDefined();
   });
 
   it("reports an unknown account", () => {
-    expect(() => setup().ctx.accountService.remove("nope")).toThrow(/not found/);
+    expect(() => setup().ctx.accountService.remove("nope", "t")).toThrow(/not found/);
   });
 
   it("finds drafts by account id exactly (no partial matches)", () => {

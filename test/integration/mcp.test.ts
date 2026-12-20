@@ -29,13 +29,18 @@ describe("MCP tools", () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "cancel_draft",
       "connect_account",
       "create_comment",
       "create_draft",
+      "delete_draft",
       "delete_post",
       "disconnect_account",
+      "duplicate_draft",
+      "get_draft",
       "get_post_insights",
       "get_profile_stats",
+      "get_publish_status",
       "list_accounts",
       "list_comments",
       "list_drafts",
@@ -43,6 +48,7 @@ describe("MCP tools", () => {
       "publish_draft",
       "reply_comment",
       "request_upload",
+      "update_draft",
     ]);
   });
 
@@ -54,10 +60,16 @@ describe("MCP tools", () => {
   it("enforces the two-step disconnect flow end to end", async () => {
     const { call, accountId } = await connect();
     const preview = await call("disconnect_account", { account_id: accountId });
-    expect(preview.json()).toMatchObject({ preview: true, willDisconnect: "instagram/@a" });
+    const previewJson = preview.json();
+    expect(previewJson).toMatchObject({ preview: true, willDisconnect: "instagram/@a" });
     expect(JSON.parse((await call("list_accounts")).text)).toHaveLength(1);
 
-    const done = await call("disconnect_account", { account_id: accountId, confirm: true });
+    expect((await call("disconnect_account", { account_id: accountId, confirm: true })).isError).toBe(true);
+    const done = await call("disconnect_account", {
+      account_id: accountId,
+      confirm: true,
+      confirmation_token: previewJson["confirmationToken"],
+    });
     expect(done.json()).toEqual({ disconnected: "instagram/@a" });
     expect(JSON.parse((await call("list_accounts")).text)).toHaveLength(0);
     expect((await call("disconnect_account", { account_id: accountId, confirm: true })).text).toMatch(/^\[NOT_FOUND\]/);
@@ -76,13 +88,15 @@ describe("MCP tools", () => {
     const adapter = counter;
     const id = String((await call("create_draft", { account_ids: [accountId], caption: "hi" })).json()["id"]);
     expect((await call("delete_post", { draft_id: id })).text).toMatch(/^\[NOT_FOUND\]/);
-    await call("publish_draft", { draft_id: id, confirm: true });
+    const pubToken = (await call("publish_draft", { draft_id: id })).json()["confirmationToken"];
+    await call("publish_draft", { draft_id: id, confirm: true, confirmation_token: pubToken });
 
     const preview = await call("delete_post", { draft_id: id });
+    const delToken = preview.json()["confirmationToken"];
     expect(preview.json()["preview"]).toBe(true);
     expect(adapter.removed).toBe(0);
 
-    const done = await call("delete_post", { draft_id: id, confirm: true });
+    const done = await call("delete_post", { draft_id: id, confirm: true, confirmation_token: delToken });
     expect(done.isError).toBe(false);
     expect(adapter.removed).toBe(1);
     expect((await call("delete_post", { draft_id: id, confirm: true })).isError).toBe(true);
@@ -95,14 +109,16 @@ describe("MCP tools", () => {
     const id = String(draft["id"]);
 
     const preview = await call("publish_draft", { draft_id: id });
+    const token = preview.json()["confirmationToken"];
     expect(preview.json()["preview"]).toBe(true);
     expect(adapter.calls).toBe(0);
 
-    const published = await call("publish_draft", { draft_id: id, confirm: true });
+    expect((await call("publish_draft", { draft_id: id, confirm: true })).isError).toBe(true);
+    const published = await call("publish_draft", { draft_id: id, confirm: true, confirmation_token: token });
     expect(published.json()["status"]).toBe("published");
     expect(adapter.calls).toBe(1);
 
-    const again = await call("publish_draft", { draft_id: id, confirm: true });
+    const again = await call("publish_draft", { draft_id: id, confirm: true, confirmation_token: token });
     expect(again).toMatchObject({ isError: true });
     expect(again.text).toMatch(/^\[CONFLICT\]/);
     expect(adapter.calls).toBe(1);
@@ -154,18 +170,26 @@ describe("MCP tools", () => {
     );
 
     const cPreview = await call("create_comment", { account_id: accountId, post_id: "123", text: "Hello" });
+    const cToken = cPreview.json()["confirmationToken"];
     expect(cPreview.json()).toMatchObject({
       preview: true,
       willComment: { account: "instagram/@a", postId: "123", text: "Hello" },
     });
     expect(calls.create).toBe(0);
 
-    const cDone = await call("create_comment", { account_id: accountId, post_id: "123", text: "Hello", confirm: true });
+    const cDone = await call("create_comment", {
+      account_id: accountId,
+      post_id: "123",
+      text: "Hello",
+      confirm: true,
+      confirmation_token: cToken,
+    });
     expect(cDone.isError).toBe(false);
     expect(cDone.json()).toMatchObject({ ok: true, id: "c1", postId: "123" });
     expect(calls.create).toBe(1);
 
     const rPreview = await call("reply_comment", { account_id: accountId, comment_id: "456", text: "Thanks!" });
+    const rToken = rPreview.json()["confirmationToken"];
     expect(rPreview.json()).toMatchObject({
       preview: true,
       willReply: { account: "instagram/@a", commentId: "456", text: "Thanks!" },
@@ -177,6 +201,7 @@ describe("MCP tools", () => {
       comment_id: "456",
       text: "Thanks!",
       confirm: true,
+      confirmation_token: rToken,
     });
     expect(rDone.isError).toBe(false);
     expect(rDone.json()).toMatchObject({ ok: true, id: "r1", parentCommentId: "456" });

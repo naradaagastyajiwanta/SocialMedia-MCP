@@ -54,6 +54,19 @@ describe("upload and download over HTTP", () => {
     expect((await res.arrayBuffer()).byteLength).toBe(100);
   });
 
+  it("serves a browser upload page on GET /upload/:token without consuming the link", async () => {
+    const { token } = reserve("clip.mp4");
+    const page = await fetch(`${base}/upload/${token}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    expect(await page.text()).toContain("Upload .mp4");
+
+    // Link is still usable for PUT afterwards
+    expect((await put(token, new Blob([MP4]))).status).toBe(201);
+    expect((await fetch(`${base}/upload/${token}`)).status).toBe(404);
+  });
+
   it("uses each link once", async () => {
     const { token } = reserve();
     expect((await put(token, new Blob([MP4]))).status).toBe(201);

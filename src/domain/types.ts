@@ -36,9 +36,15 @@ export interface DraftContent {
   options: Record<string, unknown>;
 }
 
+export interface PlatformOverride {
+  caption?: string;
+  options?: Record<string, unknown>;
+}
+
 export interface Draft extends DraftContent {
   id: string;
   accountIds: string[];
+  overrides?: Record<string, PlatformOverride>;
   scheduledAt: number | null;
   status: DraftStatus;
   /** Keyed by account id. */

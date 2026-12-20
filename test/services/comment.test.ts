@@ -55,10 +55,16 @@ describe("commentService", () => {
 
   it("posts a trimmed comment with a fresh token and records audit without leaking tokens", async () => {
     const { ctx, accountId, comments } = setup();
+    const preview = ctx.commentService.previewCreate({
+      accountId,
+      postId: "17900000001",
+      text: "  Great video  ",
+    });
     const res = await ctx.commentService.create({
       accountId,
       postId: "17900000001",
       text: "  Great video  ",
+      confirmationToken: preview.confirmationToken,
     });
     expect(res).toEqual({
       ok: true,
@@ -82,10 +88,29 @@ describe("commentService", () => {
 
   it("posts a trimmed reply with a fresh token and records audit without leaking tokens", async () => {
     const { ctx, accountId, comments } = setup();
+    const preview = ctx.commentService.previewReply({
+      accountId,
+      commentId: "17900000002",
+      text: "  Appreciate it!  ",
+    });
+    await expect(
+      ctx.commentService.reply({
+        accountId,
+        commentId: "17900000002",
+        text: "Modified text!",
+        confirmationToken: preview.confirmationToken,
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const fresh = ctx.commentService.previewReply({
+      accountId,
+      commentId: "17900000002",
+      text: "  Appreciate it!  ",
+    });
     const res = await ctx.commentService.reply({
       accountId,
       commentId: "17900000002",
       text: "  Appreciate it!  ",
+      confirmationToken: fresh.confirmationToken,
     });
     expect(res).toEqual({
       ok: true,
@@ -112,7 +137,9 @@ describe("commentService", () => {
     expect(() => ctx.commentService.previewCreate({ accountId: "missing", postId: "1", text: "hi" })).toThrow(
       expect.objectContaining({ code: "NOT_FOUND" }),
     );
-    await expect(ctx.commentService.reply({ accountId: "missing", commentId: "1", text: "hi" })).rejects.toMatchObject({
+    await expect(
+      ctx.commentService.reply({ accountId: "missing", commentId: "1", text: "hi", confirmationToken: "t" }),
+    ).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
   });
@@ -122,7 +149,9 @@ describe("commentService", () => {
     expect(() => ctx.commentService.previewCreate({ accountId, postId: "1", text: "hi" })).toThrow(
       expect.objectContaining({ code: "NOT_IMPLEMENTED" }),
     );
-    await expect(ctx.commentService.reply({ accountId, commentId: "1", text: "hi" })).rejects.toMatchObject({
+    await expect(
+      ctx.commentService.reply({ accountId, commentId: "1", text: "hi", confirmationToken: "t" }),
+    ).rejects.toMatchObject({
       code: "NOT_IMPLEMENTED",
     });
   });
@@ -135,7 +164,9 @@ describe("commentService", () => {
         message: expect.stringMatching(/bad post id.*empty/s),
       }),
     );
-    await expect(ctx.commentService.reply({ accountId, commentId: "bad-comment", text: "hi" })).rejects.toMatchObject({
+    await expect(
+      ctx.commentService.reply({ accountId, commentId: "bad-comment", text: "hi", confirmationToken: "t" }),
+    ).rejects.toMatchObject({
       code: "INVALID_INPUT",
       message: expect.stringContaining("bad comment id"),
     });
@@ -148,10 +179,26 @@ describe("commentService", () => {
       createComment: vi.fn(() => Promise.reject(new AppError("PLATFORM_REJECTED", "comments disabled"))),
       replyComment: vi.fn(() => Promise.reject(new AppError("AUTH_EXPIRED", "expired"))),
     });
-    await expect(ctx.commentService.create({ accountId, postId: "123", text: "hello" })).rejects.toMatchObject({
+    const cp = ctx.commentService.previewCreate({ accountId, postId: "123", text: "hello" });
+    await expect(
+      ctx.commentService.create({
+        accountId,
+        postId: "123",
+        text: "hello",
+        confirmationToken: cp.confirmationToken,
+      }),
+    ).rejects.toMatchObject({
       code: "PLATFORM_REJECTED",
     });
-    await expect(ctx.commentService.reply({ accountId, commentId: "456", text: "hello" })).rejects.toMatchObject({
+    const rp = ctx.commentService.previewReply({ accountId, commentId: "456", text: "hello" });
+    await expect(
+      ctx.commentService.reply({
+        accountId,
+        commentId: "456",
+        text: "hello",
+        confirmationToken: rp.confirmationToken,
+      }),
+    ).rejects.toMatchObject({
       code: "AUTH_EXPIRED",
     });
     expect(ctx.audit.recent()).toHaveLength(0);

@@ -80,10 +80,12 @@ export interface PlatformReader {
 
 /** Optional capability: connect an account through OAuth and keep its token fresh. */
 export interface PlatformAuth {
-  authorizeUrl(state: string): string;
-  completeAuthorization(code: string): Promise<ConnectedAccount>;
-  completeAuthorizationAll?(code: string): Promise<ConnectedAccount[]>;
+  authorizeUrl(state: string, codeChallenge?: string): string;
+  completeAuthorization(code: string, codeVerifier?: string): Promise<ConnectedAccount>;
+  completeAuthorizationAll?(code: string, codeVerifier?: string): Promise<ConnectedAccount[]>;
   refresh(tokens: StoredTokens): Promise<RefreshedToken>;
+  /** True when the platform supports OAuth 2.1 PKCE (S256). */
+  readonly usePkce?: boolean;
   /**
    * Refresh in the background when the token expires within this many seconds. Default 7 days.
    * 0 = never in the background: the token is refreshed on demand just before use (short-lived tokens).

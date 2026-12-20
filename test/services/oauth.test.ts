@@ -132,6 +132,36 @@ describe("oauthService.begin / complete", () => {
     expect(ctx.accounts.getAccessToken(saved[1]!.id)).toBe("t2");
     expect(ctx.audit.recent().filter((e) => e.action === "connect_account")).toHaveLength(2);
   });
+
+  it("generates and verifies S256 PKCE code_challenge and code_verifier when usePkce is enabled", async () => {
+    let seenChallenge = "";
+    let seenVerifier = "";
+    const { createHash } = await import("node:crypto");
+    const { ctx } = setup(
+      fakeAuth({
+        usePkce: true,
+        authorizeUrl: (state, challenge) => {
+          seenChallenge = challenge ?? "";
+          return `https://auth.example.com/authorize?state=${state}&code_challenge=${seenChallenge}`;
+        },
+        completeAuthorization: (_code, verifier) => {
+          seenVerifier = verifier ?? "";
+          return Promise.resolve({
+            externalId: "pkce-1",
+            handle: "@pkce",
+            accessToken: "tok-p",
+            expiresAt: NOW + 3600,
+            meta: {},
+          });
+        },
+      }),
+    );
+    const { authorizeUrl } = ctx.oauthService.begin("instagram");
+    const state = stateOf(authorizeUrl);
+    expect(seenChallenge.length).toBeGreaterThan(20);
+    await ctx.oauthService.complete("instagram", state, "CODE");
+    expect(createHash("sha256").update(seenVerifier).digest("base64url")).toBe(seenChallenge);
+  });
 });
 
 describe("oauthService.refreshExpiring", () => {

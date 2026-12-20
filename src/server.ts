@@ -36,8 +36,10 @@ function shutdown(signal: string): void {
   clearInterval(refreshTimer);
   clearInterval(purgeTimer);
   server.close(() => {
-    ctx.close();
-    process.exit(0);
+    void ctx.publishService.waitAll().finally(() => {
+      ctx.close();
+      process.exit(0);
+    });
   });
   setTimeout(() => process.exit(1), 10_000).unref();
 }

@@ -4,6 +4,7 @@ import type { AdapterMap } from "../platforms/registry.js";
 import type { PlatformComments } from "../platforms/types.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
+import type { ConfirmationsRepo } from "../store/confirmations.repo.js";
 import type { TokenService } from "./token.service.js";
 
 export interface CommentServiceDeps {
@@ -11,16 +12,19 @@ export interface CommentServiceDeps {
   adapters: AdapterMap;
   audit: AuditRepo;
   tokens: TokenService;
+  confirmations: ConfirmationsRepo;
 }
 
 export interface CreateCommentPreview {
   preview: true;
+  confirmationToken: string;
   note: string;
   willComment: { account: string; postId: string; text: string };
 }
 
 export interface ReplyCommentPreview {
   preview: true;
+  confirmationToken: string;
   note: string;
   willReply: { account: string; commentId: string; text: string };
 }
@@ -33,7 +37,7 @@ export interface PostedComment {
   parentCommentId?: string;
 }
 
-const PREVIEW_NOTE = "Nothing was posted. Re-run with confirm=true after the user approves.";
+const PREVIEW_NOTE = "Nothing was posted. Re-run with confirm=true and confirmation_token after the user approves.";
 
 function validateTextAndTarget(
   comments: PlatformComments,
@@ -49,7 +53,7 @@ function validateTextAndTarget(
   return clean;
 }
 
-export function createCommentService({ accounts, adapters, audit, tokens }: CommentServiceDeps) {
+export function createCommentService({ accounts, adapters, audit, tokens, confirmations }: CommentServiceDeps) {
   function resolve(accountId: string): { account: Account; comments: PlatformComments } {
     const account = accounts.get(accountId);
     if (!account) throw new AppError("NOT_FOUND", `Account ${accountId} not found`);
@@ -58,20 +62,45 @@ export function createCommentService({ accounts, adapters, audit, tokens }: Comm
     return { account, comments };
   }
 
+  function requireToken(action: string, payload: unknown, token?: string): void {
+    if (!token || !confirmations.consume(token, action, payload)) {
+      throw new AppError(
+        "INVALID_INPUT",
+        `Invalid, missing, or expired confirmation_token. Call ${action} with confirm=false first to get a preview.`,
+      );
+    }
+  }
+
   return {
     previewCreate(input: { accountId: string; postId: string; text: string }): CreateCommentPreview {
       const { account, comments } = resolve(input.accountId);
       const clean = validateTextAndTarget(comments, input.text, "post", input.postId);
+      const confirmationToken = confirmations.issue("create_comment", {
+        accountId: account.id,
+        postId: input.postId,
+        text: clean,
+      });
       return {
         preview: true,
+        confirmationToken,
         note: PREVIEW_NOTE,
         willComment: { account: `${account.platform}/${account.handle}`, postId: input.postId, text: clean },
       };
     },
 
-    async create(input: { accountId: string; postId: string; text: string }): Promise<PostedComment> {
+    async create(input: {
+      accountId: string;
+      postId: string;
+      text: string;
+      confirmationToken: string;
+    }): Promise<PostedComment> {
       const { account, comments } = resolve(input.accountId);
       const clean = validateTextAndTarget(comments, input.text, "post", input.postId);
+      requireToken(
+        "create_comment",
+        { accountId: account.id, postId: input.postId, text: clean },
+        input.confirmationToken,
+      );
       const res = await comments.createComment({
         account,
         postId: input.postId,
@@ -90,16 +119,32 @@ export function createCommentService({ accounts, adapters, audit, tokens }: Comm
     previewReply(input: { accountId: string; commentId: string; text: string }): ReplyCommentPreview {
       const { account, comments } = resolve(input.accountId);
       const clean = validateTextAndTarget(comments, input.text, "comment", input.commentId);
+      const confirmationToken = confirmations.issue("reply_comment", {
+        accountId: account.id,
+        commentId: input.commentId,
+        text: clean,
+      });
       return {
         preview: true,
+        confirmationToken,
         note: PREVIEW_NOTE,
         willReply: { account: `${account.platform}/${account.handle}`, commentId: input.commentId, text: clean },
       };
     },
 
-    async reply(input: { accountId: string; commentId: string; text: string }): Promise<PostedComment> {
+    async reply(input: {
+      accountId: string;
+      commentId: string;
+      text: string;
+      confirmationToken: string;
+    }): Promise<PostedComment> {
       const { account, comments } = resolve(input.accountId);
       const clean = validateTextAndTarget(comments, input.text, "comment", input.commentId);
+      requireToken(
+        "reply_comment",
+        { accountId: account.id, commentId: input.commentId, text: clean },
+        input.confirmationToken,
+      );
       const res = await comments.replyComment({
         account,
         commentId: input.commentId,

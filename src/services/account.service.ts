@@ -1,10 +1,12 @@
 import { AppError } from "../core/errors.js";
 import type { AccountsRepo } from "../store/accounts.repo.js";
 import type { AuditRepo } from "../store/audit.repo.js";
+import type { ConfirmationsRepo } from "../store/confirmations.repo.js";
 import type { DraftsRepo } from "../store/drafts.repo.js";
 
 export interface DisconnectPreview {
   preview: true;
+  confirmationToken: string;
   note: string;
   willDisconnect: string;
   /** Drafts that still target this account and are not published: they cannot be published afterwards. */
@@ -17,10 +19,13 @@ export interface AccountServiceDeps {
   accounts: AccountsRepo;
   drafts: DraftsRepo;
   audit: AuditRepo;
+  confirmations: ConfirmationsRepo;
 }
 
+const CONFIRM_ACTION = "disconnect_account";
+
 /** Disconnecting removes the account and its tokens from this server. It does not revoke the app on the platform's side. */
-export function createAccountService({ accounts, drafts, audit }: AccountServiceDeps) {
+export function createAccountService({ accounts, drafts, audit, confirmations }: AccountServiceDeps) {
   function load(accountId: string) {
     const account = accounts.get(accountId);
     if (!account) throw new AppError("NOT_FOUND", `Account ${accountId} not found`);
@@ -33,10 +38,12 @@ export function createAccountService({ accounts, drafts, audit }: AccountService
   return {
     preview(accountId: string): DisconnectPreview {
       const { account, related } = load(accountId);
+      const confirmationToken = confirmations.issue(CONFIRM_ACTION, { accountId: account.id });
       return {
         preview: true,
+        confirmationToken,
         note:
-          "Nothing was disconnected. Re-run with confirm=true after the user approves. " +
+          "Nothing was disconnected. Re-run with confirm=true and confirmation_token after the user approves. " +
           "This deletes the stored tokens here; to also revoke access on the platform, remove the app in that platform's settings.",
         willDisconnect: `${account.platform}/${account.handle}`,
         unfinishedDrafts: related.filter((d) => d.status !== "published").length,
@@ -45,8 +52,14 @@ export function createAccountService({ accounts, drafts, audit }: AccountService
       };
     },
 
-    remove(accountId: string): { disconnected: string } {
+    remove(accountId: string, confirmationToken: string): { disconnected: string } {
       const { account } = load(accountId);
+      if (!confirmationToken || !confirmations.consume(confirmationToken, CONFIRM_ACTION, { accountId: account.id })) {
+        throw new AppError(
+          "INVALID_INPUT",
+          "Invalid, missing, or expired confirmation_token. Call disconnect_account with confirm=false first to get a preview.",
+        );
+      }
       accounts.remove(account.id);
       audit.record("disconnect_account", { id: account.id, platform: account.platform, handle: account.handle });
       return { disconnected: `${account.platform}/${account.handle}` };

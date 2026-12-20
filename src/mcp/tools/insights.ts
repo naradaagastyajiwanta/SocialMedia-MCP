@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { AppContext } from "../../context.js";
-import { guard, ok } from "../result.js";
+import { guard, ok, okUntrusted } from "../result.js";
 
 const account = z.string().describe("Account id from list_accounts");
 const limit = z.number().int().min(1).max(50).default(10);
@@ -25,7 +25,9 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
       inputSchema: z.object({ account_id: account, limit }),
       annotations: readOnly,
     },
-    guard(ctx.logger, async ({ account_id, limit }) => ok(await ctx.readService.posts(account_id, limit))),
+    guard(ctx.logger, async ({ account_id, limit }) =>
+      okUntrusted(await ctx.readService.posts(account_id, limit), "list_posts"),
+    ),
   );
 
   server.registerTool(
@@ -46,7 +48,7 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
       annotations: readOnly,
     },
     guard(ctx.logger, async ({ account_id, post_id, limit }) =>
-      ok(await ctx.readService.comments(account_id, post_id, limit)),
+      okUntrusted(await ctx.readService.comments(account_id, post_id, limit), "list_comments"),
     ),
   );
 }

@@ -37,6 +37,14 @@ export function createUploadsRepo(db: DatabaseSync, now: () => number = nowSecon
       return { id, token, expiresAt: t + ttlSeconds };
     },
 
+    /** Looks up a pending, unexpired upload token without consuming it (for rendering the web upload UI). */
+    getPending(token: string): Upload | undefined {
+      const row = db
+        .prepare("SELECT * FROM uploads WHERE token_hash=? AND status='pending' AND expires_at>?")
+        .get(hash(token), now());
+      return row ? toUpload(row) : undefined;
+    },
+
     /** Atomically turns a pending, unexpired token into an upload in progress. A token works exactly once. */
     claim(token: string): Upload | undefined {
       const res = db

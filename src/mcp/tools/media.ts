@@ -8,11 +8,11 @@ export function registerMediaTools(server: McpServer, ctx: AppContext): void {
     "request_upload",
     {
       description:
-        "Put a video or image online temporarily so it can be used in create_draft. Returns a one-time upload link (valid 15 minutes) " +
-        "and the `publicUrl` to use as media.url afterwards. " +
+        "Put a video or image online temporarily so it can be used in create_draft. Returns a one-time upload link (valid 15 minutes), " +
+        "a browser-friendly `webUploadUrl` (open directly for drag-and-drop upload), and the `publicUrl` to use as media.url afterwards. " +
         "If you can run code or commands and have the file (for example the user attached it) with network access, upload it YOURSELF: " +
         "run the returned `curl` command with the real file path, check for HTTP 201, then continue. " +
-        "Only if you cannot (no file access, or the network blocks the domain), give the user the `curl` command and ask them to run it where the file is. " +
+        "Only if you cannot (no file access, or the network blocks the domain), give the user `webUploadUrl` (for browser) or the `curl` command. " +
         "Never ask the user to paste file contents into the chat. The file is deleted automatically after a while.",
       inputSchema: z.object({
         filename: z.string().min(1).max(200).describe("Name with extension: .mp4, .mov, .jpg, .jpeg or .png"),

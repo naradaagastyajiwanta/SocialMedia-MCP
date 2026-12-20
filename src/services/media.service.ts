@@ -33,6 +33,7 @@ export interface MediaServiceDeps {
 
 export interface UploadRequest {
   uploadUrl: string;
+  webUploadUrl: string;
   publicUrl: string;
   maxMegabytes: number;
   linkValidSeconds: number;
@@ -101,11 +102,23 @@ export function createMediaService({
       const uploadUrl = `${publicBaseUrl}/upload/${token}`;
       return {
         uploadUrl,
+        webUploadUrl: uploadUrl,
         publicUrl: `${publicBaseUrl}/media/${id}.${ext}`,
         maxMegabytes: Math.round(maxBytes / 1048576),
         linkValidSeconds: linkSeconds,
         keptHours: Math.round(retentionSeconds / 3600),
         curl: `curl -T "<path-to-file>" -H "Content-Type: ${TYPES[ext].contentType}" ${uploadUrl}`,
+      };
+    },
+
+    /** Checks a pending upload token without consuming it, for rendering GET /upload/:token. */
+    inspectUpload(token: string): { ext: string; contentType: string; maxMegabytes: number } | undefined {
+      const upload = uploads.getPending(token);
+      if (!upload) return undefined;
+      return {
+        ext: upload.ext,
+        contentType: upload.contentType,
+        maxMegabytes: Math.round(maxBytes / 1048576),
       };
     },
 

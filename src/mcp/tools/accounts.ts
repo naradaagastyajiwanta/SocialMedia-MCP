@@ -34,15 +34,20 @@ export function registerAccountTools(server: McpServer, ctx: AppContext): void {
       description:
         "Remove a connected account and its stored tokens from this server. Posts already published stay on the platform, " +
         "but delete_post will no longer work for them, and unfinished drafts for this account can no longer be published. " +
-        "Call first with confirm=false to get a preview, show it to the user, and call with confirm=true only after they approve.",
+        "Call first with confirm=false to get a preview and `confirmationToken`, show it to the user, and call with confirm=true and `confirmation_token` only after they approve.",
       inputSchema: z.object({
         account_id: z.string().describe("From list_accounts"),
         confirm: z.boolean().default(false),
+        confirmation_token: z.string().optional().describe("Required when confirm=true; returned by the preview call"),
       }),
       annotations: { destructiveHint: true },
     },
-    guard(ctx.logger, ({ account_id, confirm }) =>
-      ok(confirm ? ctx.accountService.remove(account_id) : ctx.accountService.preview(account_id)),
+    guard(ctx.logger, ({ account_id, confirm, confirmation_token }) =>
+      ok(
+        confirm
+          ? ctx.accountService.remove(account_id, confirmation_token ?? "")
+          : ctx.accountService.preview(account_id),
+      ),
     ),
   );
 }
