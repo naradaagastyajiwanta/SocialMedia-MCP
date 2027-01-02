@@ -122,6 +122,29 @@ export interface Insight {
   value: number;
 }
 
+export interface RetentionPoint {
+  /** Normalized timeline position from 0.0 to 1.0. */
+  position: number;
+  /** Estimated timestamp in seconds when video duration is known. */
+  seconds?: number;
+  /** Percentage of viewers still watching at this point (0-100; may exceed 100 on loops/rewatches). */
+  watchPct: number;
+  /** Retention relative to similar-length videos (YouTube only; 0.0-1.0 where 0.5 is average). */
+  relativePerformance?: number;
+}
+
+export interface VideoRetention {
+  platform: string;
+  postId: string;
+  durationSeconds?: number;
+  avgWatchSeconds?: number;
+  avgWatchPct?: number;
+  skipRatePct?: number;
+  curveSupported: boolean;
+  note?: string;
+  points: RetentionPoint[];
+}
+
 export interface CommentItem {
   id: string;
   text: string;

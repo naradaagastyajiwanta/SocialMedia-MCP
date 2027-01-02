@@ -1,5 +1,5 @@
 import { AppError } from "../../core/errors.js";
-import type { Insight } from "../../domain/types.js";
+import type { Insight, RetentionPoint } from "../../domain/types.js";
 import type { PlatformReader } from "../types.js";
 import type { FacebookApi } from "./api.js";
 
@@ -11,21 +11,70 @@ export const INSIGHT_METRICS = [
   "post_reactions_by_type_total",
 ];
 export const PAGE_INSIGHT_METRICS = ["page_media_view", "page_post_engagements", "page_follows"];
+const POST_RETENTION_METRICS = ["post_video_retention_graph", "post_video_avg_time_watched"];
+const VIDEO_RETENTION_METRICS = ["total_video_retention_graph", "total_video_avg_time_watched", "total_video_length"];
 
-function flattenInsights(data: Awaited<ReturnType<FacebookApi["postInsights"]>>["data"]): Insight[] {
+type InsightResponseData = Awaited<ReturnType<FacebookApi["postInsights"]>>["data"];
+
+async function fetchWithFallback(
+  metrics: string[],
+  fetchBatch: (m: string[]) => Promise<{ data: InsightResponseData }>,
+): Promise<InsightResponseData> {
+  try {
+    return (await fetchBatch(metrics)).data;
+  } catch (e) {
+    // One unsupported metric (e.g. for text-only posts or small Pages) rejects the batch; retry one by one.
+    if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
+    const found: InsightResponseData = [];
+    for (const metric of metrics) {
+      try {
+        found.push(...(await fetchBatch([metric])).data);
+      } catch (inner) {
+        if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
+      }
+    }
+    if (found.length === 0) throw e;
+    return found;
+  }
+}
+
+function flattenInsights(data: InsightResponseData): Insight[] {
   const out: Insight[] = [];
   for (const item of data) {
     const val = item.values?.[0]?.value;
     if (val === undefined) continue;
     if (typeof val === "number") {
       out.push({ name: item.name, value: val });
-    } else {
+    } else if (!Array.isArray(val)) {
       for (const [key, num] of Object.entries(val)) {
         out.push({ name: `${item.name}.${key}`, value: num });
       }
     }
   }
   return out;
+}
+
+function parseFacebookRetention(
+  val: NonNullable<InsightResponseData[number]["values"]>[number]["value"] | undefined,
+  durationSeconds?: number,
+): RetentionPoint[] {
+  if (val === undefined || typeof val === "number") return [];
+  const rawPoints = Array.isArray(val)
+    ? val.map((entry, idx) => ({ idx: entry.id ?? idx, watchPct: entry.percentageOfAllViews }))
+    : Object.entries(val)
+        .map(([k, v]) => ({ idx: Number(k), watchPct: v }))
+        .filter((p) => Number.isFinite(p.idx));
+  if (rawPoints.length === 0) return [];
+  rawPoints.sort((a, b) => a.idx - b.idx);
+  const maxIdx = Math.max(rawPoints[rawPoints.length - 1]!.idx, 0);
+  return rawPoints.map((p) => {
+    const position = maxIdx > 0 ? Math.round((p.idx / maxIdx) * 1000) / 1000 : 0;
+    return {
+      position,
+      ...(durationSeconds !== undefined && { seconds: Math.round(position * durationSeconds * 10) / 10 }),
+      watchPct: Math.round(p.watchPct * 100) / 100,
+    };
+  });
 }
 
 function sumPageInsights(data: Awaited<ReturnType<FacebookApi["pageInsights"]>>["data"]): Insight[] {
@@ -92,49 +141,42 @@ export function createFacebookReader(api: FacebookApi): PlatformReader {
     listPostsPage,
 
     async getPostInsights({ accessToken }, postId) {
-      try {
-        return flattenInsights((await api.postInsights(accessToken, postId, INSIGHT_METRICS)).data);
-      } catch (e) {
-        // One unsupported metric (e.g. for text-only posts or small Pages) rejects the batch; retry one by one.
-        if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
-        const found: Insight[] = [];
-        for (const metric of INSIGHT_METRICS) {
-          try {
-            found.push(...flattenInsights((await api.postInsights(accessToken, postId, [metric])).data));
-          } catch (inner) {
-            if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
-          }
-        }
-        if (found.length === 0) throw e;
-        return found;
-      }
+      return flattenInsights(await fetchWithFallback(INSIGHT_METRICS, (m) => api.postInsights(accessToken, postId, m)));
+    },
+
+    async getVideoRetention({ accessToken }, postId) {
+      const isPagePost = postId.includes("_");
+      const data = await fetchWithFallback(isPagePost ? POST_RETENTION_METRICS : VIDEO_RETENTION_METRICS, (m) =>
+        isPagePost ? api.postInsights(accessToken, postId, m) : api.videoInsights(accessToken, postId, m),
+      );
+      const byName = new Map(data.map((d) => [d.name, d.values?.[0]?.value]));
+      const lengthMs = byName.get("total_video_length");
+      const durationSeconds = typeof lengthMs === "number" ? Math.round((lengthMs / 1000) * 100) / 100 : undefined;
+      const avgMs = byName.get("post_video_avg_time_watched") ?? byName.get("total_video_avg_time_watched");
+      const avgWatchSeconds = typeof avgMs === "number" ? Math.round((avgMs / 1000) * 100) / 100 : undefined;
+      const graphVal = byName.get("post_video_retention_graph") ?? byName.get("total_video_retention_graph");
+      const points = parseFacebookRetention(graphVal, durationSeconds);
+      return {
+        platform: "facebook",
+        postId,
+        ...(durationSeconds !== undefined && { durationSeconds }),
+        ...(avgWatchSeconds !== undefined && { avgWatchSeconds }),
+        curveSupported: true,
+        ...(points.length === 0 && {
+          note: "No retention graph returned (post may not be a video/Reel, or Meta returned empty insights for this format).",
+        }),
+        points,
+      };
     },
 
     async getAccountInsights({ account, accessToken }, { days }) {
-      if (!account.externalId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
+      const pageId = account.externalId;
+      if (!pageId) throw new AppError("INVALID_INPUT", "Facebook Page account has no id; reconnect it");
       const until = Math.floor(Date.now() / 1000);
       const since = until - Math.max(1, days) * 86_400;
-      try {
-        return sumPageInsights(
-          (await api.pageInsights(accessToken, account.externalId, PAGE_INSIGHT_METRICS, since, until)).data,
-        );
-      } catch (e) {
-        if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
-        const found: Insight[] = [];
-        for (const metric of PAGE_INSIGHT_METRICS) {
-          try {
-            found.push(
-              ...sumPageInsights(
-                (await api.pageInsights(accessToken, account.externalId, [metric], since, until)).data,
-              ),
-            );
-          } catch (inner) {
-            if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
-          }
-        }
-        if (found.length === 0) throw e;
-        return found;
-      }
+      return sumPageInsights(
+        await fetchWithFallback(PAGE_INSIGHT_METRICS, (m) => api.pageInsights(accessToken, pageId, m, since, until)),
+      );
     },
 
     listComments: async (ctx, postId, opts) => (await listCommentsPage(ctx, postId, opts)).items,

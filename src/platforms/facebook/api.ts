@@ -140,6 +140,14 @@ export function createFacebookApi(opts: FacebookApiOptions = {}) {
       return parse(schema.insights, raw, "insights");
     },
 
+    async videoInsights(token: string, videoId: string, metrics: string[]) {
+      const raw = await get(`${GRAPH}/${videoId}/video_insights`, {
+        metric: metrics.join(","),
+        access_token: token,
+      });
+      return parse(schema.insights, raw, "video insights");
+    },
+
     async listComments(token: string, postId: string, limit: number, after?: string) {
       const raw = await get(`${GRAPH}/${postId}/comments`, {
         fields: "id,message,created_time,from{name}",

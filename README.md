@@ -376,14 +376,15 @@ curl -T "/path/to/video.mp4" -H "Content-Type: video/mp4" "<uploadUrl>"
 
 ### Analytics & Comments
 
-| Tool                | Purpose                                                     | Confirmation |
-| ------------------- | ----------------------------------------------------------- | :----------: |
-| `get_profile_stats` | Followers, following, and post count of a connected account |              |
-| `list_posts`        | Recent posts with likes and comment counts                  |              |
-| `get_post_insights` | Reach, views, likes, shares, and other per-post metrics     |              |
-| `list_comments`     | Comments on a post                                          |              |
-| `create_comment`    | Post a top-level comment on a post or video (IG, FB, YT)    |      ✅      |
-| `reply_comment`     | Reply to an existing comment (IG, FB, YT)                   |      ✅      |
+| Tool                  | Purpose                                                                                  | Confirmation |
+| --------------------- | ---------------------------------------------------------------------------------------- | :----------: |
+| `get_profile_stats`   | Followers, following, and post count of a connected account                              |              |
+| `list_posts`          | Recent posts with likes and comment counts                                               |              |
+| `get_post_insights`   | Reach, views, likes, shares, and other per-post metrics                                  |              |
+| `get_video_retention` | Video watch-time and timeline retention curve (YT 100-pt, FB 40-interval, IG watch/skip) |              |
+| `list_comments`       | Comments on a post                                                                       |              |
+| `create_comment`      | Post a top-level comment on a post or video (IG, FB, YT)                                 |      ✅      |
+| `reply_comment`       | Reply to an existing comment (IG, FB, YT)                                                |      ✅      |
 
 ### Temporary Media
 

@@ -426,6 +426,68 @@ describe("facebook read & errors", () => {
     ]);
   });
 
+  it("reads Page post retention graph (interval dictionary) and avg watch time", async () => {
+    const { read } = setup({
+      [`GET /${POST_ID}/insights`]: {
+        body: {
+          data: [
+            { name: "post_video_retention_graph", values: [{ value: { "0": 100, "2": 62.5, "1": 84.1 } }] },
+            { name: "post_video_avg_time_watched", values: [{ value: 12400 }] },
+          ],
+        },
+      },
+    });
+    expect(await read.getVideoRetention!(ctx, POST_ID)).toEqual({
+      platform: "facebook",
+      postId: POST_ID,
+      avgWatchSeconds: 12.4,
+      curveSupported: true,
+      points: [
+        { position: 0, watchPct: 100 },
+        { position: 0.5, watchPct: 84.1 },
+        { position: 1, watchPct: 62.5 },
+      ],
+    });
+  });
+
+  it("reads direct video/Reel retention graph with video length via video_insights", async () => {
+    const VIDEO_ID = "33333333333333333";
+    const { read } = setup({
+      [`GET /${VIDEO_ID}/video_insights`]: {
+        body: {
+          data: [
+            {
+              name: "total_video_retention_graph",
+              values: [
+                {
+                  value: [
+                    { id: 0, name: "0. interval", percentageOfAllViews: 100 },
+                    { id: 1, name: "1. interval", percentageOfAllViews: 75 },
+                    { id: 2, name: "2. interval", percentageOfAllViews: 40 },
+                  ],
+                },
+              ],
+            },
+            { name: "total_video_avg_time_watched", values: [{ value: 8500 }] },
+            { name: "total_video_length", values: [{ value: 20000 }] },
+          ],
+        },
+      },
+    });
+    expect(await read.getVideoRetention!(ctx, VIDEO_ID)).toEqual({
+      platform: "facebook",
+      postId: VIDEO_ID,
+      durationSeconds: 20,
+      avgWatchSeconds: 8.5,
+      curveSupported: true,
+      points: [
+        { position: 0, seconds: 0, watchPct: 100 },
+        { position: 0.5, seconds: 10, watchPct: 75 },
+        { position: 1, seconds: 20, watchPct: 40 },
+      ],
+    });
+  });
+
   it("lists comments on a post", async () => {
     const { read } = setup({ [`GET /${POST_ID}/comments`]: { body: fixture("facebook", "comments") } });
     expect(await read.listComments(ctx, POST_ID, { limit: 20 })).toEqual([

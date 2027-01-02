@@ -70,7 +70,12 @@ export const postList = z.object({
   paging: pagingSchema,
 });
 
-export const insightValue = z.union([z.number(), z.record(z.string(), z.number())]);
+export const retentionBucket = z.object({
+  id: z.number().optional(),
+  name: z.string().optional(),
+  percentageOfAllViews: z.number(),
+});
+export const insightValue = z.union([z.number(), z.record(z.string(), z.number()), z.array(retentionBucket)]);
 export const insights = z.object({
   data: z.array(
     z.object({

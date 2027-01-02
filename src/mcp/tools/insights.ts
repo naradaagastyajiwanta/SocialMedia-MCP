@@ -47,6 +47,17 @@ export function registerInsightTools(server: McpServer, ctx: AppContext): void {
   );
 
   server.registerTool(
+    "get_video_retention",
+    {
+      description:
+        "Video watch-time and retention curve across the video timeline (YouTube 100-point curve with seconds & relative performance; Facebook 40-interval retention graph; Instagram Reels avg watch time & 3s skip rate).",
+      inputSchema: z.object({ account_id: account, post_id: z.string().min(1) }),
+      annotations: readOnly,
+    },
+    guard(ctx.logger, async ({ account_id, post_id }) => ok(await ctx.readService.videoRetention(account_id, post_id))),
+  );
+
+  server.registerTool(
     "get_account_insights",
     {
       description:

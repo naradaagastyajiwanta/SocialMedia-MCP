@@ -61,7 +61,7 @@ Scope yang diminta: `instagram_business_basic`, `instagram_business_content_publ
 
 - **`media_publish` dipanggil tepat sekali.** Bila hasilnya tidak pasti (timeout atau 5xx), pesan error menyebut ID container dan meminta memeriksa akun sebelum mengulang, supaya tidak ada postingan ganda.
 - Bila video gagal diproses atau tidak selesai, **tidak ada yang dipublikasikan**; container yang tersisa kedaluwarsa sendiri dalam 24 jam.
-- Insights: satu metrik yang tidak didukung menolak seluruh permintaan, jadi bila permintaan gabungan ditolak, adapter mencoba tiap metrik sendiri-sendiri dan mengembalikan yang berhasil.
+- Insights: satu metrik yang tidak didukung menolak seluruh permintaan, jadi bila permintaan gabungan ditolak, adapter mencoba tiap metrik sendiri-sendiri dan mengembalikan yang berhasil. Untuk Reels, `get_post_insights` dan `get_video_retention` turut mengambil `ig_reels_avg_watch_time`, `ig_reels_video_view_total_time`, dan `reels_skip_rate` (3 detik pertama). Meta Graph API resmi tidak mengekspos kurva retensi detik-per-detik (hanya tersedia di UI aplikasi Instagram).
 
 ## Hasil uji nyata (6 Des 2026, akun Creator)
 

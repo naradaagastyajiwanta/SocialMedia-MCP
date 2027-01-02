@@ -21,6 +21,7 @@ describe("readService", () => {
     expect(await ctx.readService.posts(id, 7)).toEqual([{ id: "7", mediaType: "IMAGE" }]);
     expect(await ctx.readService.insights(id, "p")).toEqual([{ name: "reach", value: 5 }]);
     expect(await ctx.readService.comments(id, "p", 3)).toEqual([{ id: "c", text: "hi" }]);
+    await expect(ctx.readService.videoRetention(id, "p")).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 
   it("reports an unknown account", async () => {

@@ -53,6 +53,7 @@ describe("MCP tools", () => {
       "get_profile_stats",
       "get_publish_status",
       "get_token_health",
+      "get_video_retention",
       "list_accounts",
       "list_audit_log",
       "list_comments",
@@ -186,6 +187,38 @@ describe("MCP tools", () => {
     const r = await call("get_profile_stats", { account_id: accountId });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/^\[NOT_IMPLEMENTED\]/);
+  });
+
+  it("calls get_video_retention and reports NOT_IMPLEMENTED when unsupported", async () => {
+    const { call, accountId } = await connect();
+    const unsupported = await call("get_video_retention", { account_id: accountId, post_id: "vid1" });
+    expect(unsupported.isError).toBe(true);
+    expect(unsupported.text).toMatch(/^\[NOT_IMPLEMENTED\]/);
+
+    const retention = {
+      platform: "youtube",
+      postId: "vid1",
+      durationSeconds: 60,
+      curveSupported: true,
+      points: [{ position: 0.5, seconds: 30, watchPct: 72.5 }],
+    };
+    const withRetention = await connect(
+      fakeAdapter("instagram", undefined, undefined, {
+        read: {
+          getProfile: () => Promise.resolve({ handle: "@yt" }),
+          listPosts: () => Promise.resolve([]),
+          getPostInsights: () => Promise.resolve([]),
+          getVideoRetention: () => Promise.resolve(retention),
+          listComments: () => Promise.resolve([]),
+        },
+      }),
+    );
+    const okRes = await withRetention.call("get_video_retention", {
+      account_id: withRetention.accountId,
+      post_id: "vid1",
+    });
+    expect(okRes.isError).toBe(false);
+    expect(okRes.json()).toEqual(retention);
   });
 
   it("connect_account explains when the platform is not available", async () => {

@@ -144,16 +144,42 @@ describe("instagram read", () => {
 
   it("falls back to one metric at a time when a metric is unsupported", async () => {
     const { read, f } = setup({
-      "GET /111/insights": (call) =>
-        call.query.get("metric")!.includes(",")
-          ? { status: 400, body: fixture("instagram", "error-metric") }
-          : call.query.get("metric") === "views"
-            ? { status: 400, body: fixture("instagram", "error-metric") }
-            : { body: { data: [{ name: call.query.get("metric"), values: [{ value: 1 }] }] } },
+      "GET /111/insights": (call) => {
+        const m = call.query.get("metric")!;
+        if (m.includes(",")) return { status: 400, body: fixture("instagram", "error-metric") };
+        if (m === "views" || m.startsWith("ig_reels_") || m === "reels_skip_rate") {
+          return { status: 400, body: fixture("instagram", "error-metric") };
+        }
+        return { body: { data: [{ name: m, values: [{ value: 1 }] }] } };
+      },
     });
     const out = await read.getPostInsights(ctx, "111");
     expect(out.map((o) => o.name)).toEqual(["reach", "likes", "comments", "saved", "shares", "total_interactions"]);
-    expect(f.count("GET /111/insights")).toBe(1 + 7);
+    expect(f.count("GET /111/insights")).toBe(1 + 10);
+  });
+
+  it("reads Instagram Reels watch time and skip rate via getVideoRetention", async () => {
+    const { read } = setup({
+      "GET /222/insights": {
+        body: {
+          data: [
+            { name: "ig_reels_avg_watch_time", values: [{ value: 7450 }] },
+            { name: "ig_reels_video_view_total_time", values: [{ value: 120000 }] },
+            { name: "reels_skip_rate", values: [{ value: 28.4 }] },
+          ],
+        },
+      },
+    });
+    const res = await read.getVideoRetention!(ctx, "222");
+    expect(res).toMatchObject({
+      platform: "instagram",
+      postId: "222",
+      avgWatchSeconds: 7.45,
+      skipRatePct: 28.4,
+      curveSupported: false,
+      points: [],
+    });
+    expect(res.note).toMatch(/does not expose a per-second retention curve/);
   });
 
   it("reports a rejection when no metric works", async () => {

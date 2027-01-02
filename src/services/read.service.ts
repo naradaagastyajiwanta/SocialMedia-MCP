@@ -31,6 +31,16 @@ export function createReadService({ accounts, adapters, tokens }: ReadServiceDep
         return { items: await r.listPosts(c, { limit: opts.limit }) };
       }),
     insights: (accountId: string, postId: string) => withReader(accountId, (r, c) => r.getPostInsights(c, postId)),
+    videoRetention: (accountId: string, postId: string) =>
+      withReader(accountId, (r, c) => {
+        if (!r.getVideoRetention) {
+          throw new AppError(
+            "NOT_IMPLEMENTED",
+            `Video retention analytics for ${c.account.platform} are not available`,
+          );
+        }
+        return r.getVideoRetention(c, postId);
+      }),
     accountInsights: (accountId: string, days: number) =>
       withReader(accountId, (r, c) => {
         if (!r.getAccountInsights) {

@@ -369,6 +369,77 @@ describe("youtube read", () => {
     await expect(read.getPostInsights(ctx, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("reads per-video retention curve with timestamps and relative performance", async () => {
+    const { read, f } = setup({
+      "GET /youtube/v3/videos": {
+        body: {
+          items: [
+            {
+              id: "vid1",
+              snippet: { publishedAt: "2026-12-01T10:00:00Z" },
+              contentDetails: { duration: "PT1M40S" },
+            },
+          ],
+        },
+      },
+      "GET /v2/reports": (call) => {
+        if (call.query.get("dimensions") === "elapsedVideoTimeRatio") {
+          return {
+            body: {
+              columnHeaders: [
+                { name: "elapsedVideoTimeRatio" },
+                { name: "audienceWatchRatio" },
+                { name: "relativeRetentionPerformance" },
+              ],
+              rows: [
+                [0.5, 0.642, 0.71],
+                [0.01, 0.985, 0.88],
+                [1, 0.215, 0.42],
+              ],
+            },
+          };
+        }
+        return {
+          body: {
+            columnHeaders: [{ name: "averageViewDuration" }, { name: "averageViewPercentage" }],
+            rows: [[48, 48]],
+          },
+        };
+      },
+    });
+    const res = await read.getVideoRetention!(ctx, "vid1");
+    expect(res).toEqual({
+      platform: "youtube",
+      postId: "vid1",
+      durationSeconds: 100,
+      avgWatchSeconds: 48,
+      avgWatchPct: 48,
+      curveSupported: true,
+      points: [
+        { position: 0.01, seconds: 1, watchPct: 98.5, relativePerformance: 0.88 },
+        { position: 0.5, seconds: 50, watchPct: 64.2, relativePerformance: 0.71 },
+        { position: 1, seconds: 100, watchPct: 21.5, relativePerformance: 0.42 },
+      ],
+    });
+    const curveCall = f.calls.find((c) => c.query.get("dimensions") === "elapsedVideoTimeRatio");
+    expect(curveCall?.query.get("startDate")).toBe("2026-12-01");
+    expect(curveCall?.query.get("filters")).toBe("video==vid1");
+  });
+
+  it("returns an explanatory note when YouTube retention rows are not yet available", async () => {
+    const { read } = setup({
+      "GET /youtube/v3/videos": {
+        body: { items: [{ id: "vid1", contentDetails: { duration: "PT30S" } }] },
+      },
+      "GET /v2/reports": { body: { columnHeaders: [], rows: [] } },
+    });
+    const res = await read.getVideoRetention!(ctx, "vid1");
+    expect(res.curveSupported).toBe(true);
+    expect(res.durationSeconds).toBe(30);
+    expect(res.points).toEqual([]);
+    expect(res.note).toMatch(/24-48h/);
+  });
+
   it("lists comments", async () => {
     const { read } = setup(readRoutes);
     expect(await read.listComments(ctx, "vid1", { limit: 5 })).toEqual([

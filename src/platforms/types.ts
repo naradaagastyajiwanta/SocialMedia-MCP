@@ -12,6 +12,7 @@ import type {
   PublishResult,
   RefreshedToken,
   StoredTokens,
+  VideoRetention,
 } from "../domain/types.js";
 
 export interface PublishInput {
@@ -93,6 +94,7 @@ export interface PlatformReader {
   listPosts(ctx: ReadContext, opts: { limit: number }): Promise<PostSummary[]>;
   listPostsPage?(ctx: ReadContext, opts: { limit: number; cursor?: string }): Promise<PageResult<PostSummary>>;
   getPostInsights(ctx: ReadContext, postId: string): Promise<Insight[]>;
+  getVideoRetention?(ctx: ReadContext, postId: string): Promise<VideoRetention>;
   getAccountInsights?(ctx: ReadContext, opts: { days: number }): Promise<Insight[]>;
   getPublishingLimit?(ctx: ReadContext): Promise<{ usage: number; total: number; durationSeconds: number }>;
   listComments(ctx: ReadContext, postId: string, opts: { limit: number }): Promise<CommentItem[]>;

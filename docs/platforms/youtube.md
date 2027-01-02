@@ -14,7 +14,7 @@ Scope: `youtube.upload`, `youtube.readonly` dan `youtube.force-ssl`. Yang terakh
 
 ## Cara membuat OAuth client (sekali, oleh pemilik akun)
 
-1. console.cloud.google.com → proyek baru → aktifkan **YouTube Data API v3**.
+1. console.cloud.google.com → proyek baru → aktifkan **YouTube Data API v3** dan **YouTube Analytics API** (`youtubeanalytics.googleapis.com`, wajib untuk `get_account_insights` dan `get_video_retention`).
 2. OAuth consent screen: tipe External, tambahkan akun sendiri sebagai **Test user**. Status _Testing_ membuat refresh token **kedaluwarsa dalam 7 hari**; untuk pemakaian harian, ubah ke _In production_ (akan tampil peringatan "unverified app", aman untuk akun sendiri).
 3. Credentials → Create → OAuth client ID → **Web application**; Authorized redirect URI: `https://<domain>/oauth/youtube/callback`.
 4. Isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_BASE_URL` di `.env`. Jangan kirim lewat chat.
@@ -31,7 +31,11 @@ Alur resumable: unduh video (HTTPS publik, maks 200 MB, lihat `src/core/media-do
 
 ## Membaca data (diimplementasikan)
 
-`channels` (profil, subscriber; bisa tersembunyi), `playlistItems` pada playlist uploads → `videos` (statistik), `commentThreads`. Angka dari Google berupa string dan diubah menjadi number. Metrik per video = views, likes, comments dari `statistics`. **Analytics mendalam (YouTube Analytics API: watch time, retensi) belum dibuat.**
+`channels` (profil, subscriber; bisa tersembunyi), `playlistItems` pada playlist uploads → `videos` (statistik & durasi ISO), `commentThreads`, serta **YouTube Analytics API v2** (`/v2/reports` dengan scope `yt-analytics.readonly`):
+
+- `get_post_insights`: `views`, `likes`, `comments`, ditambah `estimatedMinutesWatched`, `averageViewDuration`, `averageViewPercentage`, `shares`, `subscribersGained`.
+- `get_account_insights`: agregat channel (`views`, `estimatedMinutesWatched`, `averageViewDuration`, `averageViewPercentage`, `likes`, `shares`, `subscribersGained`).
+- `get_video_retention`: kurva retensi per video (`dimensions=elapsedVideoTimeRatio`, `metrics=audienceWatchRatio,relativeRetentionPerformance`), menghasilkan hingga 100 titik posisi `0.01..1.00`, estimasi detik (`seconds`), persentase penonton (`watchPct`), dan performa relatif (`relativePerformance`, skala `0..1` dengan `0.5` rata-rata).
 
 ## Komentar (diimplementasikan)
 

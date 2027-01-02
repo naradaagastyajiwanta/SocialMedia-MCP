@@ -4,8 +4,33 @@ import type { InstagramApi } from "./api.js";
 
 /** Metrics requested per media kind. Insights availability differs by kind; failures surface as a readable error. */
 const INSIGHT_METRICS = ["reach", "likes", "comments", "saved", "shares", "total_interactions"];
-const VIDEO_EXTRA = ["views"];
+const VIDEO_EXTRA = ["views", "ig_reels_avg_watch_time", "ig_reels_video_view_total_time", "reels_skip_rate"];
+const REELS_RETENTION_METRICS = ["ig_reels_avg_watch_time", "ig_reels_video_view_total_time", "reels_skip_rate"];
 const ACCOUNT_METRICS = ["reach", "follower_count", "profile_views", "accounts_engaged"];
+
+type IgInsightData = Awaited<ReturnType<InstagramApi["mediaInsights"]>>["data"];
+
+async function fetchIgWithFallback(
+  metrics: string[],
+  fetchBatch: (m: string[]) => Promise<{ data: IgInsightData }>,
+): Promise<IgInsightData> {
+  try {
+    return (await fetchBatch(metrics)).data;
+  } catch (e) {
+    // One unsupported metric rejects the whole request. GET is safe to repeat, so ask for each metric on its own.
+    if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
+    const found: IgInsightData = [];
+    for (const metric of metrics) {
+      try {
+        found.push(...(await fetchBatch([metric])).data);
+      } catch (inner) {
+        if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
+      }
+    }
+    if (found.length === 0) throw e;
+    return found;
+  }
+}
 
 const sumInsights = (data: Awaited<ReturnType<InstagramApi["mediaInsights"]>>["data"]) =>
   data.flatMap((d) => {
@@ -68,52 +93,42 @@ export function createInstagramReader(api: InstagramApi): PlatformReader {
 
     async getPostInsights({ accessToken }, postId) {
       const metrics = [...INSIGHT_METRICS, ...VIDEO_EXTRA];
-      const toInsights = (data: Awaited<ReturnType<InstagramApi["mediaInsights"]>>["data"]) =>
+      const data = await fetchIgWithFallback(metrics, (m) => api.mediaInsights(accessToken, postId, m));
+      return data.flatMap((d) => {
+        const value = d.total_value?.value ?? d.values?.[0]?.value;
+        return value === undefined ? [] : [{ name: d.name, value }];
+      });
+    },
+
+    async getVideoRetention({ accessToken }, postId) {
+      const data = await fetchIgWithFallback(REELS_RETENTION_METRICS, (m) => api.mediaInsights(accessToken, postId, m));
+      const values = Object.fromEntries(
         data.flatMap((d) => {
-          const value = d.total_value?.value ?? d.values?.[0]?.value;
-          return value === undefined ? [] : [{ name: d.name, value }];
-        });
-      try {
-        return toInsights((await api.mediaInsights(accessToken, postId, metrics)).data);
-      } catch (e) {
-        // One unsupported metric rejects the whole request. GET is safe to repeat, so ask for each metric on its own.
-        if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
-        const found = [];
-        for (const metric of metrics) {
-          try {
-            found.push(...toInsights((await api.mediaInsights(accessToken, postId, [metric])).data));
-          } catch (inner) {
-            if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
-          }
-        }
-        if (found.length === 0) throw e;
-        return found;
-      }
+          const v = d.total_value?.value ?? d.values?.[0]?.value;
+          return v === undefined ? [] : [[d.name, v] as const];
+        }),
+      );
+      const avgMs = values["ig_reels_avg_watch_time"];
+      const skipRate = values["reels_skip_rate"];
+      return {
+        platform: "instagram",
+        postId,
+        ...(avgMs !== undefined && { avgWatchSeconds: Math.round((avgMs / 1000) * 100) / 100 }),
+        ...(skipRate !== undefined && { skipRatePct: Math.round(skipRate * 100) / 100 }),
+        curveSupported: false,
+        note: "Instagram Graph API provides aggregate watch time and 3-second skip rate for Reels, but does not expose a per-second retention curve (available only inside the Instagram app).",
+        points: [],
+      };
     },
 
     async getAccountInsights({ account, accessToken }, { days }) {
-      if (!account.externalId) throw new AppError("INVALID_INPUT", "Instagram account has no id; reconnect it");
+      const igId = account.externalId;
+      if (!igId) throw new AppError("INVALID_INPUT", "Instagram account has no id; reconnect it");
       const until = Math.floor(Date.now() / 1000);
       const since = until - Math.max(1, days) * 86_400;
-      try {
-        return sumInsights(
-          (await api.accountInsights(accessToken, account.externalId, ACCOUNT_METRICS, since, until)).data,
-        );
-      } catch (e) {
-        if (!(e instanceof AppError) || e.code !== "PLATFORM_REJECTED") throw e;
-        const found = [];
-        for (const metric of ACCOUNT_METRICS) {
-          try {
-            found.push(
-              ...sumInsights((await api.accountInsights(accessToken, account.externalId, [metric], since, until)).data),
-            );
-          } catch (inner) {
-            if (!(inner instanceof AppError) || inner.code !== "PLATFORM_REJECTED") throw inner;
-          }
-        }
-        if (found.length === 0) throw e;
-        return found;
-      }
+      return sumInsights(
+        await fetchIgWithFallback(ACCOUNT_METRICS, (m) => api.accountInsights(accessToken, igId, m, since, until)),
+      );
     },
 
     async getPublishingLimit({ account, accessToken }) {

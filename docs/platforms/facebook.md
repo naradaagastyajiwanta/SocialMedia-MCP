@@ -45,6 +45,7 @@ Anda dapat memakai ulang **Meta App** yang sama dengan Instagram (atau membuat a
 - **Profil (`get_profile_stats`):** `GET /{page-id}?fields=id,name,username,category,followers_count,fan_count`.
 - **Daftar Post (`list_posts`):** `GET /{page-id}/posts` dengan ringkasan likes & comments.
 - **Insights (`get_post_insights`):** Memakai metrik generasi baru (`post_media_view`, `post_total_media_view_unique`, `post_clicks`, `post_reactions_by_type_total`), karena metrik lama seperti `post_impressions` dan `post_impressions_unique` telah dideprekasi Meta pada pertengahan 2026. Jika permintaan gabungan ditolak karena salah satu metrik tidak tersedia (misalnya pada post teks saja atau Page kecil), adapter mencoba tiap metrik satu per satu.
+- **Retensi Video (`get_video_retention`):** Untuk ID post Page (`{pageId}_{postId}`), memanggil `/{post-id}/insights` (`post_video_retention_graph`, `post_video_avg_time_watched`); untuk ID video/Reel langsung, memanggil `/{video-id}/video_insights` (`total_video_retention_graph`, `total_video_avg_time_watched`, `total_video_length`). Menghasilkan kurva retensi hingga 40 interval beserta rata-rata waktu tonton (`avgWatchSeconds`).
 - **Komentar (`list_comments`):** `GET /{post-id}/comments?fields=id,message,created_time,from{name}`.
 
 ## Hasil uji nyata (12 Des 2026, Page "Narada Agastya Jiwanta")
